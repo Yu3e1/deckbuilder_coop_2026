@@ -1,0 +1,65 @@
+# ---- Cocos2d-x 引擎（体积大，各自按 README 下载，不入库）----
+/cocos2d/
+
+# ---- 构建产物 ----
+/build/
+/build-*/
+/dist/
+/out/
+/bin/
+/cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.exp
+*.idb
+
+# ---- Visual Studio ----
+.vs/
+*.user
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+ipch/
+Debug/
+Release/
+x64/
+Win32/
+
+# ---- Xcode / macOS ----
+xcuserdata/
+DerivedData/
+*.xcworkspace/xcuserdata/
+.DS_Store
+
+# ---- Android（如需要）----
+proj.android/.gradle/
+proj.android/build/
+proj.android/app/build/
+proj.android/local.properties
+
+# ---- 编辑器 / IDE ----
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.swp
+*~
+.cache/
+
+# ---- 本地存档 / 日志 ----
+*.log
+/saves/

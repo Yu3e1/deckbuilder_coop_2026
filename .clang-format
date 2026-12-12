@@ -1,0 +1,5 @@
+# 团队统一代码格式：Google C++ Style
+BasedOnStyle: Google
+Language: Cpp
+Standard: c++14
+ColumnLimit: 80
