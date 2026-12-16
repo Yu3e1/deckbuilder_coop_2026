@@ -301,7 +301,7 @@ TEST(Junk_InkStainHurtsIfKeptAndIsGoneOncePlayed) {
 
 // ---- 牌库：49 种牌和精修 ----
 
-TEST(Cards_FortyNineKindsAndEveryRealCardHasAnUpgrade) {
+TEST(Cards_SeventyFourKindsAndEveryRealCardHasAnUpgrade) {
   std::set<std::string> ids;
   for (const std::string& character_id : Content().character_ids()) {
     const auto character = Content().CreateCharacter(character_id);
@@ -317,13 +317,13 @@ TEST(Cards_FortyNineKindsAndEveryRealCardHasAnUpgrade) {
       rare += rarity == CardRarity::kRare ? 1 : 0;
       ids.insert(id);
     }
-    EXPECT_EQ(common, 9);
-    EXPECT_EQ(rare, 5);
+    EXPECT_EQ(common, 11);
+    EXPECT_EQ(rare, 6);
   }
   const Ids neutral = NeutralRewardCardIds();
   EXPECT_EQ(neutral.size(), 11u);
   ids.insert(neutral.begin(), neutral.end());
-  EXPECT_EQ(ids.size(), 47u);
+  EXPECT_EQ(ids.size(), 72u);
 
   for (const std::string& id : ids) {
     const Card& base = Content().cards().Get(id);
@@ -347,7 +347,7 @@ TEST(Cards_FortyNineKindsAndEveryRealCardHasAnUpgrade) {
   // 另外两种是废牌。
   ids.insert(kBlotPageId);
   ids.insert(kInkStainId);
-  EXPECT_EQ(ids.size(), 49u);
+  EXPECT_EQ(ids.size(), 74u);
   EXPECT_TRUE(Content().cards().Get(kInkStainId).rarity() ==
               CardRarity::kSpecial);
 }
@@ -725,23 +725,25 @@ TEST(Blightscribe_AttacksHitPoisonedEnemiesHarder) {
   // 没有中毒：点刺就是牌面的 5 点。
   Play(*battle, "needle", 0);
   EXPECT_EQ(battle->Snapshot().enemies[0].hp, 47);
-  // 中毒之后每一段伤害加 2：点刺 7，连刺 (3 + 2) × 2。
+  // 中毒后点刺造成 5 + 3 = 8 点伤害，连刺造成 (3 + 3) × 2 点伤害。
   Play(*battle, "corrode", 0);
   Play(*battle, "needle", 0);
-  EXPECT_EQ(battle->Snapshot().enemies[0].hp, 40);
+  EXPECT_EQ(battle->Snapshot().enemies[0].hp, 39);
   EndTurn(*battle);
-  // 敌人回合开始中毒结算 3 点、剩 2 层：40 - 3 = 37。
-  EXPECT_EQ(battle->Snapshot().enemies[0].hp, 37);
+  // 中毒单独结算 3 点，剩 2 层。
+  EXPECT_EQ(battle->Snapshot().enemies[0].hp, 36);
   Play(*battle, "twin_needle", 0);
-  EXPECT_EQ(battle->Snapshot().enemies[0].hp, 27);
-  EXPECT_EQ(Blightscribe::kPoisonedBonus, 2);
+  EXPECT_EQ(battle->Snapshot().enemies[0].hp, 24);
+  EXPECT_EQ(Blightscribe::kPoisonedBonus, 3);
   // 砚卫没有这个加成。
   const auto guard = Content().CreateCharacter(Inkguard::kId);
   const auto scribe = Content().CreateCharacter(Blightscribe::kId);
   const auto dummy = Dummy(10);
   dummy->AddStatus(StatusType::kPoison, 1);
   EXPECT_EQ(guard->BonusAttackDamage(*dummy), 0);
-  EXPECT_EQ(scribe->BonusAttackDamage(*dummy), 2);
+  EXPECT_EQ(scribe->BonusAttackDamage(*dummy), 3);
+  dummy->RemoveStatus(StatusType::kPoison, 1);
+  EXPECT_EQ(scribe->BonusAttackDamage(*dummy), 0);
 }
 
 TEST(Summon_StopsAtFourEnemiesOnTheField) {
@@ -1007,8 +1009,8 @@ TEST(Relic_TwinBrushShieldsTheOwnerWhenHelpingAnAlly) {
   EXPECT_EQ(battle->Snapshot().players[0].block, 14);
 }
 
-TEST(Relics_TwentyRegisteredWithNamesAndTimings) {
-  const Ids all = {
+TEST(Relics_ThirtyTwoRegisteredWithNamesAndTimings) {
+  Ids all = {
       OldBookmark::kId,     CinnabarSeal::kId,  PaperweightStone::kId,
       InkDregsVial::kId,    BrokenBrush::kId,   WormeatenPage::kId,
       FellowKnot::kId,      EverLamp::kId,      BookJacket::kId,
@@ -1016,6 +1018,8 @@ TEST(Relics_TwentyRegisteredWithNamesAndTimings) {
       CrimsonInkstone::kId, WasteBasket::kId,   DoubleHookCopybook::kId,
       EtchingKnife::kId,    DazeSlip::kId,      TwinBrush::kId,
       RubbingCopy::kId,     VermilionBrush::kId};
+  const Ids extra = SignatureRelicIds();
+  all.insert(all.end(), extra.begin(), extra.end());
   std::set<std::string> names;
   for (const std::string& id : all) {
     const auto relic = Content().CreateRelic(id);
@@ -1024,7 +1028,7 @@ TEST(Relics_TwentyRegisteredWithNamesAndTimings) {
     // 说明都写成「触发时机：效果」。
     EXPECT_TRUE(relic->description().find("：") != std::string::npos);
   }
-  EXPECT_EQ(names.size(), 20u);
+  EXPECT_EQ(names.size(), 32u);
 }
 
 }  // namespace

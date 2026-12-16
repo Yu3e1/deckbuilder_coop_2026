@@ -1,4 +1,4 @@
-// 两名可选角色：砚卫和蚀师。
+// 可选角色：砚卫、蚀师、刻印师和执灯人。
 #ifndef CLASSES_CORE_CHARACTER_CHARACTERS_H_
 #define CLASSES_CORE_CHARACTER_CHARACTERS_H_
 
@@ -9,13 +9,12 @@
 
 namespace deckbuilder {
 
-// 砚卫：生命 75。专属机制「凝墨」——回合开始时护盾不清零，保留一半
-// （向下取整）。实现方式是重写 Combatant 的 BlockRetainedAtTurnStart()，
-// Battle 的回合流程完全不知道有这个角色。
+// 砚卫的「凝墨」只影响回合开始时的留盾量，当回合的「以守为攻」仍按完整护盾结算。
 class Inkguard : public PlayerCharacter {
  public:
   static constexpr char kId[] = "inkguard";
   static constexpr int kMaxHp = 75;
+  static constexpr int kBlockDivisor = 5;  // 剩余护盾每满 5 点，保留 1 点。
 
   Inkguard();
 
@@ -27,15 +26,13 @@ class Inkguard : public PlayerCharacter {
   int BlockRetainedAtTurnStart() const override;
 };
 
-// 蚀师：生命 70。专属机制「蚀发」——用攻击牌打中毒的敌人时，每一段伤害
-// 加 2（重写 BonusAttackDamage）。专属牌（引蚀、汲取等）还能消耗目标身上的
-// 中毒层数，换取爆发伤害或护盾，那一部分体现在牌的效果上。
+// 蚀师的「蚀发」对每段攻击单独生效。消耗中毒层数的效果由卡牌自己处理。
 class Blightscribe : public PlayerCharacter {
  public:
   static constexpr char kId[] = "blightscribe";
-  static constexpr int kMaxHp = 70;
+  static constexpr int kMaxHp = 72;
   // 「蚀发」：攻击中毒的敌人时每一段伤害的加成。
-  static constexpr int kPoisonedBonus = 2;
+  static constexpr int kPoisonedBonus = 3;
 
   Blightscribe();
 
@@ -43,6 +40,38 @@ class Blightscribe : public PlayerCharacter {
   std::vector<std::string> RewardPoolIds() const override;
   std::string MechanicDescription() const override;
   int BonusAttackDamage(const Combatant& target) const override;
+};
+
+// 刻印师：全队每次成字得护盾，每两个字再抽一张牌。
+class SealCarver final : public PlayerCharacter {
+ public:
+  static constexpr char kId[] = "seal_carver";
+  static constexpr int kMaxHp = 72;
+  static constexpr int kBlockPerGlyph = 4;
+
+  SealCarver();
+
+  std::vector<std::string> StarterDeckIds() const override;
+  std::vector<std::string> RewardPoolIds() const override;
+  std::string MechanicDescription() const override;
+  void OnTeamGlyph(BattleContext& ctx, int count) override;
+};
+
+// 续灯只读本回合已出的牌数，计数及回合重置由基类统一处理。
+class LanternKeeper final : public PlayerCharacter {
+ public:
+  static constexpr char kId[] = "lantern_keeper";
+  static constexpr int kMaxHp = 70;
+  static constexpr int kLightAt = 3;
+  static bool IsLanternTurn(int turn) {
+    return turn > 0 && (turn - 1) % 4 == 0;
+  }
+
+  LanternKeeper();
+  std::vector<std::string> StarterDeckIds() const override;
+  std::vector<std::string> RewardPoolIds() const override;
+  std::string MechanicDescription() const override;
+  void OnCardPlayed(BattleContext& ctx) override;
 };
 
 }  // namespace deckbuilder

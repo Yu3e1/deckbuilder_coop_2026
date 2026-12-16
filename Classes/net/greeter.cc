@@ -1,5 +1,6 @@
 #include "net/greeter.h"
 
+#include <random>
 #include "net/message.h"
 
 namespace deckbuilder {
@@ -23,6 +24,10 @@ std::vector<Greeter::Arrival> Greeter::Poll() {
     }
   }
 
+  for (auto it = tickets_.begin(); it != tickets_.end();) {
+    if (it->second.expired()) it = tickets_.erase(it);
+    else ++it;
+  }
   std::vector<Arrival> arrivals;
   std::vector<std::unique_ptr<MessageChannel>> still_waiting;
   for (std::unique_ptr<MessageChannel>& channel : pending_) {
@@ -46,6 +51,28 @@ std::vector<Greeter::Arrival> Greeter::Poll() {
           std::to_string(kProtocolVersion) + "）");
       channel->Send(Message::Refused("两边的游戏版本不一样，请都更新到最新版"));
       channel->Close();
+      continue;
+    }
+    if (hello.text == "resume") {
+      auto link = std::make_shared<ResumeChannel::Link>();
+      std::random_device rng;
+      do {
+        link->ticket.clear();
+        for (int i = 0; i < 32; ++i)
+          link->ticket += "0123456789abcdef"[rng() & 15];
+      } while (tickets_.count(link->ticket));
+      tickets_[link->ticket] = link;
+      link->Accept(std::move(channel));
+      channel.reset(new ResumeChannel(link));
+    } else if (!hello.text.empty()) {
+      auto found = tickets_.find(hello.text);
+      auto link = found == tickets_.end() ? nullptr : found->second.lock();
+      if (link && !link->closed && ResumeChannel::Clock::now() < link->deadline) {
+        link->Accept(std::move(channel));
+      } else {
+        channel->Send(Message::Refused("重连已过期，请重新进入房间"));
+        channel->Close();
+      }
       continue;
     }
     Arrival arrival;

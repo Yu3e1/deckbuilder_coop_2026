@@ -26,6 +26,7 @@ class FrameAssembler {
   bool Next(std::string* payload);
 
  private:
+  std::size_t offset_ = 0;
   std::string buffer_;
 };
 

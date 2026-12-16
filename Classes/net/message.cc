@@ -139,6 +139,7 @@ void WritePlayer(ByteWriter& writer, const PlayerSnapshot& player) {
   writer.WriteI32(player.energy);
   writer.WriteBool(player.alive);
   writer.WriteBool(player.ended_turn);
+  writer.WriteI32(player.cards_played);
   writer.WriteBool(player.passed_card);
   writer.WriteCount(player.hand.size());
   for (const CardSnapshot& card : player.hand) {
@@ -177,6 +178,7 @@ PlayerSnapshot ReadPlayer(ByteReader& reader) {
   player.energy = reader.ReadI32();
   player.alive = reader.ReadBool();
   player.ended_turn = reader.ReadBool();
+  player.cards_played = reader.ReadI32();
   player.passed_card = reader.ReadBool();
   const std::size_t hand_size = reader.ReadCount(kMaxListSize);
   for (std::size_t i = 0; i < hand_size; ++i) {
@@ -563,6 +565,12 @@ std::string EncodeMessage(const Message& message) {
       writer.WriteI32(message.protocol_version);
       writer.WriteString(message.room_code);
       writer.WriteBool(message.join_only);
+      writer.WriteString(message.text);
+      break;
+    case MessageType::kLink:
+      writer.WriteI32(message.serial);
+      writer.WriteI32(message.ack);
+      writer.WriteString(message.text);
       break;
     case MessageType::kLobbyState:
       for (const LobbySlot& slot : message.lobby.slots) {
@@ -607,6 +615,7 @@ std::string EncodeMessage(const Message& message) {
       writer.WriteI32(static_cast<std::int32_t>(message.seed));
       writer.WriteI32(message.difficulty);
       WriteIds(writer, message.character_ids);
+      writer.WriteString(message.text);
       break;
     case MessageType::kAdventureState:
       WriteParty(writer, message.party);
@@ -628,7 +637,7 @@ Message DecodeMessage(const std::string& payload) {
   Message message;
   const std::uint8_t raw_type = reader.ReadU8();
   if (raw_type < static_cast<std::uint8_t>(MessageType::kHello) ||
-      raw_type > static_cast<std::uint8_t>(MessageType::kAdventureOp)) {
+      raw_type > static_cast<std::uint8_t>(MessageType::kLink)) {
     throw DecodeError("unknown message type");
   }
   message.type = static_cast<MessageType>(raw_type);
@@ -645,6 +654,13 @@ Message DecodeMessage(const std::string& payload) {
         throw DecodeError("bad room code");
       }
       message.join_only = reader.ReadBool();
+      message.text = reader.ReadString();
+      if (message.text.size() > 64) throw DecodeError("bad ticket");
+      break;
+    case MessageType::kLink:
+      message.serial = reader.ReadI32();
+      message.ack = reader.ReadI32();
+      message.text = reader.ReadString();
       break;
     case MessageType::kLobbyState:
       for (LobbySlot& slot : message.lobby.slots) {
@@ -694,6 +710,7 @@ Message DecodeMessage(const std::string& payload) {
       message.seed = static_cast<std::uint32_t>(reader.ReadI32());
       message.difficulty = reader.ReadI32();
       message.character_ids = ReadIds(reader);
+      message.text = reader.ReadString();
       if (message.character_ids.empty() ||
           message.character_ids.size() > static_cast<std::size_t>(kMaxPlayers)) {
         throw DecodeError("bad party size");
@@ -707,7 +724,7 @@ Message DecodeMessage(const std::string& payload) {
       message.node_id = reader.ReadString();
       break;
     case MessageType::kAdventureOp:
-      message.op.type = ReadEnum(reader, RunOpType::kLeaveShop);
+      message.op.type = ReadEnum(reader, RunOpType::kSelectBuildPath);
       message.op.index = reader.ReadI32();
       break;
   }

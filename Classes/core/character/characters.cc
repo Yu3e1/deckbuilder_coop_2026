@@ -1,10 +1,13 @@
 #include "core/character/characters.h"
 
+#include "core/battle/battle_context.h"
+
 namespace deckbuilder {
 
 // C++14 里类内初始化的 static constexpr 成员被取地址时需要类外定义。
 constexpr char Inkguard::kId[];
 constexpr int Inkguard::kMaxHp;
+constexpr int Inkguard::kBlockDivisor;
 constexpr char Blightscribe::kId[];
 constexpr int Blightscribe::kMaxHp;
 constexpr int Blightscribe::kPoisonedBonus;
@@ -18,17 +21,23 @@ std::vector<std::string> Inkguard::StarterDeckIds() const {
 }
 
 std::vector<std::string> Inkguard::RewardPoolIds() const {
-  return {"heavy_stroke",  "bronze_wall",  "sweep",         "unroll",
-          "shield_ally",   "pause_stroke", "press_strike",  "return_stroke",
-          "ink_screen",    "ink_hold",     "hidden_edge",   "amass",
-          "through_paper", "gather_force"};
+  return {
+      "heavy_stroke", "bronze_wall", "sweep",
+      "shield_ally", "pause_stroke", "press_strike",
+      "ink_screen", "ink_hold", "hidden_edge",
+      "amass", "through_paper", "guard_iron",
+      "guard_armor", "guard_rebound", "guard_ridge",
+      "guard_mountain", "guard_cliff"};
 }
 
 std::string Inkguard::MechanicDescription() const {
-  return "凝墨：回合开始时护盾不清零，保留一半（向下取整）";
+  return "凝墨：回合开始时，每剩 " + std::to_string(kBlockDivisor) +
+         " 点护盾保留 1 点";
 }
 
-int Inkguard::BlockRetainedAtTurnStart() const { return block() / 2; }
+int Inkguard::BlockRetainedAtTurnStart() const {
+  return block() / kBlockDivisor;
+}
 
 Blightscribe::Blightscribe() : PlayerCharacter(kId, "蚀师", kMaxHp) {}
 
@@ -38,17 +47,86 @@ std::vector<std::string> Blightscribe::StarterDeckIds() const {
 }
 
 std::vector<std::string> Blightscribe::RewardPoolIds() const {
-  return {"venom_edge", "suffuse",  "siphon", "twin_needle",  "cover_ally",
-          "bone_rot",   "seep",     "veil",   "flying_white", "catalyze",
-          "flare_up",   "deep_rot", "miasma", "backflow"};
+  return {
+      "venom_edge", "suffuse", "siphon",
+      "cover_ally", "bone_rot", "seep",
+      "veil", "catalyze", "flare_up",
+      "deep_rot", "backflow", "blight_heart",
+      "blight_dew", "blight_fang", "blight_mist",
+      "blight_hundred", "blight_abyss"};
 }
 
 std::string Blightscribe::MechanicDescription() const {
-  return "蚀发：用攻击牌打中毒的敌人时，每段伤害加 2";
+  return "蚀发：攻击中毒的敌人时，每段伤害加 " + std::to_string(kPoisonedBonus);
 }
 
 int Blightscribe::BonusAttackDamage(const Combatant& target) const {
   return target.GetStatus(StatusType::kPoison) > 0 ? kPoisonedBonus : 0;
+}
+
+constexpr char SealCarver::kId[];
+constexpr int SealCarver::kMaxHp;
+constexpr int SealCarver::kBlockPerGlyph;
+
+SealCarver::SealCarver() : PlayerCharacter(kId, "刻印师", kMaxHp) {}
+
+std::vector<std::string> SealCarver::StarterDeckIds() const {
+  return {"brushstroke", "brushstroke", "brushstroke", "needle", "needle",
+          "paper_press", "paper_press", "paper_press", "guard_strike", "grind_ink"};
+}
+
+std::vector<std::string> SealCarver::RewardPoolIds() const {
+  return {
+      "unroll", "press_strike", "through_paper",
+      "pause_stroke", "ink_screen", "hidden_edge",
+      "heavy_stroke", "twin_needle", "gather_force",
+      "return_stroke", "ink_hold", "seal_stamp",
+      "seal_border", "seal_cut", "seal_mirror",
+      "seal_copy", "seal_weight"};
+}
+
+std::string SealCarver::MechanicDescription() const {
+  return "叠印：全队每成一字，自身获得 " + std::to_string(kBlockPerGlyph) +
+         " 点护盾。每成两字再抽 1 张牌";
+}
+
+void SealCarver::OnTeamGlyph(BattleContext& ctx, int count) {
+  ctx.GainBlock(*this, kBlockPerGlyph);
+  if (count % 2 == 0) {
+    ctx.DrawCards(*this, 1);
+  }
+}
+
+constexpr char LanternKeeper::kId[];
+constexpr int LanternKeeper::kMaxHp;
+constexpr int LanternKeeper::kLightAt;
+
+LanternKeeper::LanternKeeper() : PlayerCharacter(kId, "执灯人", kMaxHp) {}
+
+std::vector<std::string> LanternKeeper::StarterDeckIds() const {
+  return {"brushstroke", "brushstroke", "brushstroke", "brushstroke",
+          "paper_press", "paper_press", "paper_press", "paper_press",
+          "lamp_spark", "grind_ink"};
+}
+
+std::vector<std::string> LanternKeeper::RewardPoolIds() const {
+  return {
+      "sweep", "unroll", "press_strike",
+      "pause_stroke", "return_stroke", "twin_needle",
+      "flying_white", "hidden_edge", "gather_force",
+      "through_paper", "miasma", "lamp_kindle",
+      "lamp_ember", "lamp_veil", "lamp_wick",
+      "lamp_city", "lamp_oil"};
+}
+
+std::string LanternKeeper::MechanicDescription() const {
+  return "续灯：第 1、5、9…回合出第 " + std::to_string(kLightAt) + " 张牌回 1 能量";
+}
+
+void LanternKeeper::OnCardPlayed(BattleContext& ctx) {
+  if (IsLanternTurn(ctx.turn_number()) && cards_played_this_turn() == kLightAt) {
+    ctx.GainEnergy(*this, 1);
+  }
 }
 
 }  // namespace deckbuilder

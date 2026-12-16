@@ -28,6 +28,7 @@
 #include "adventure/coop_adventure.h"
 #include "core/content/game_content.h"
 #include "net/message.h"
+#include "net/checkpoint.h"
 #include "net/room_server.h"
 #include "net/socket.h"
 #include "net/tcp_channel.h"
@@ -117,7 +118,7 @@ void PrintBanner() {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
 #ifdef _WIN32
   // 源码和输出都是 UTF-8；不设置的话中文在控制台里是乱码。
   SetConsoleOutputCP(CP_UTF8);
@@ -133,6 +134,17 @@ int main() {
     deckbuilder::RoomServer server(std::move(listener), CreateBattle,
                                    EncounterIds(content), device());
     server.set_logger(PrintLine);
+    if (argc != 1) {
+      if (argc != 3 || std::string(argv[1]) != "--save-room" ||
+          std::string(argv[2]).empty() || !deckbuilder::IsValidRoomCode(argv[2])) {
+        std::cerr << "用法：DeckbuilderServer [--save-room 四位房间号]\n";
+        return 2;
+      }
+      const std::string code = argv[2];
+      server.EnableCheckpoints(code, deckbuilder::CheckpointFile(
+          "moyuan-party-" + code + ".sav"));
+      PrintLine("已启用全队地图存档，请按原座位顺序进入房间 " + code);
+    }
 
     PrintBanner();
     PrintLine("服务器已启动，等待玩家加入");

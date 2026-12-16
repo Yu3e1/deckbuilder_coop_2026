@@ -146,13 +146,10 @@ int BattleLog::Add(EventType type, std::string source, std::string target,
 }
 
 std::vector<BattleEvent> BattleLog::EventsAfter(int sequence) const {
-  std::vector<BattleEvent> result;
-  for (const auto& event : events_) {
-    if (event.sequence > sequence) {
-      result.push_back(event);
-    }
-  }
-  return result;
+  // 序号从 1 连续递增。同步最近一条命令只复制新增的尾段。
+  if (sequence <= 0) return events_;
+  if (sequence >= last_sequence()) return {};
+  return std::vector<BattleEvent>(events_.begin() + sequence, events_.end());
 }
 
 int BattleLog::last_sequence() const {

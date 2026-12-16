@@ -35,7 +35,7 @@ namespace deckbuilder {
 // 手牌右上角的小方块是这张牌带的笔画，正好是下一笔时变成金色。
 //
 // 动效：一次操作带来的一串事件排在一条时间线上依次播放（出牌的牌飞向
-// 目标、敌人一个个出手、受击抖动、飘字、倒下），血条等到伤害落到那个
+// 目标、敌人一个个出手、受击后退、飘字、倒下），血条等到伤害落到那个
 // 单位身上时才变。时间线只管画面，规则的结果在事件到达时就已经定了。
 class BattleScene : public cocos2d::Scene, public BattleObserver {
  public:
@@ -154,7 +154,6 @@ class BattleScene : public cocos2d::Scene, public BattleObserver {
   // 伤害、回复、护盾这类事件：delay 秒后在目标头顶冒出一行飘字。
   void SpawnEventText(const BattleEvent& event, float delay);
   void ShowBanner(const std::string& text, float delay);
-  void ShakeStage(float delay);
   // 这个单位的血条等内容应该再等多少秒才换（等伤害的动作播到它）。
   float TakeFaceDelay(const std::string& name);
   UnitView* UnitByName(const std::string& name) const;

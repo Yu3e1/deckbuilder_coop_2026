@@ -1,5 +1,7 @@
 #include "net/room.h"
 
+#include "adventure/chapters.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <exception>
@@ -255,6 +257,8 @@ void Room::OnSeatGone(int seat) {
   lobby_.slots[static_cast<std::size_t>(seat)] = LobbySlot();
   if (in_adventure()) {
     Log(SeatName(seat) + " 离开了冒险");
+    // 缩编后原座位和个人种子已不同，保留原队伍最后的完整存档。
+    save_enabled_ = false;
     if (player_count() == 0) {
       // 人都走了，这一局没有人走了。
       battle_.reset();
@@ -377,8 +381,22 @@ void Room::StartAdventure(const std::vector<std::string>& character_ids) {
                                  ? options_.adventure_seed
                                  : std::random_device()();
   const int difficulty = 0;
-  adventure_.reset(new CoopAdventure(GameContent::Instance(), character_ids,
-                                     seed, difficulty));
+  std::vector<RunSave> saves;
+  if (options_.load) saves = options_.load();
+  if (!saves.empty()) {
+    std::vector<std::string> saved_ids;
+    for (const auto& save : saves) saved_ids.push_back(save.character_id);
+    if (saved_ids != character_ids)
+      throw std::runtime_error("请按上次的座位顺序选择原角色");
+    adventure_ = CoopAdventure::Restore(GameContent::Instance(), saves);
+    if (!adventure_) throw std::runtime_error("队伍存档不匹配");
+    Log("已恢复全队地图进度");
+  } else {
+    adventure_.reset(new CoopAdventure(GameContent::Instance(), character_ids,
+                                       seed, difficulty));
+  }
+  save_enabled_ = static_cast<bool>(options_.save);
+  saved_floor_ = -1;
   last_error_.clear();
   lobby_.notice.clear();
   adventure_dirty_ = false;
@@ -393,7 +411,16 @@ void Room::StartAdventure(const std::vector<std::string>& character_ids) {
     who += (who.empty() ? "" : "、") + id;
   }
   Log("联机冒险开始：" + who);
-  Broadcast(Message::AdventureStart(seed, difficulty, character_ids));
+  auto start = Message::AdventureStart(adventure_->seed(), adventure_->difficulty(),
+                                       character_ids);
+  if (saves.empty()) {
+    Broadcast(start);
+  } else {
+    for (std::size_t i = 0; i < saves.size(); ++i) {
+      start.text = EncodeRunSave(saves[i]);
+      seats_[i]->Send(start);
+    }
+  }
   BroadcastParty();
 }
 
@@ -441,6 +468,7 @@ void Room::AdvanceAdventure() {
 }
 
 void Room::BroadcastParty() {
+  SaveCheckpoint();
   party_ = adventure_->View();
   Broadcast(Message::AdventureState(party_));
 }
@@ -513,6 +541,29 @@ std::string Room::SeatName(int seat) const {
 void Room::Log(const std::string& line) const {
   if (logger_) {
     logger_(line);
+  }
+}
+
+void Room::SaveCheckpoint() {
+  if (!save_enabled_) return;
+  if (adventure_->IsOver()) {
+    if (!options_.save({})) Log("无法清除已结束的存档");
+    save_enabled_ = false;
+    return;
+  }
+  if (!adventure_->EveryoneOnMap()) return;
+  const auto& run = *adventure_->run(0);
+  const int floor = static_cast<int>(run.chapter_index() * chapters::kFloors +
+                                     run.path().size());
+  if (floor == saved_floor_) return;
+  std::vector<RunSave> saves;
+  for (std::size_t i = 0; i < adventure_->member_count(); ++i)
+    saves.push_back(adventure_->run(i)->Save());
+  if (options_.save(saves)) {
+    saved_floor_ = floor;
+    Log("全队进度已保存，完成 " + std::to_string(floor) + " 层");
+  } else {
+    Log("保存失败，请检查存档目录");
   }
 }
 

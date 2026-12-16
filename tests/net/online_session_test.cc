@@ -4,6 +4,9 @@
 #include <chrono>
 #include <thread>
 
+#include "core/character/characters.h"
+#include "core/content/game_content.h"
+#include "core/enemy/enemies.h"
 #include "net/net_test_support.h"
 #include "net/tcp_channel.h"
 #include "test_framework.h"
@@ -28,12 +31,14 @@ bool PumpUntil(Step step, Done done, int timeout_ms = 3000) {
 }
 
 struct OnlineRoom {
-  explicit OnlineRoom(int enemy_hp = 40) {
+  explicit OnlineRoom(int enemy_hp = 40) : OnlineRoom(CoopFactory(enemy_hp)) {}
+
+  explicit OnlineRoom(HostSession::BattleFactory factory) {
     auto owned_listener =
         std::unique_ptr<LoopbackListener>(new LoopbackListener());
     LoopbackListener* listener = owned_listener.get();
     host = OnlineSession::CreateHost(std::move(owned_listener),
-                                     CoopFactory(enemy_hp), "boss");
+                                     std::move(factory), "boss");
     guest = OnlineSession::CreateGuest(listener->Connect());
     Pump();
   }
@@ -73,6 +78,45 @@ TEST(Online_HostAndGuestShareOneInterface) {
   room.Pump();
   EXPECT_EQ(room.host->lobby().slots[1].character_id, std::string("poisoner"));
   EXPECT_EQ(room.guest->lobby().slots[1].character_id, std::string("poisoner"));
+}
+
+TEST(Online_GuestLanternBreaksMoonCarpAndBothViewsAgree) {
+  OnlineRoom room([](const std::vector<std::string>& ids,
+                     const std::string& encounter) {
+    return GameContent::Instance().CreateEncounterBattle(
+        ids, encounter, 38, {"房主", "客机"});
+  });
+  room.host->SelectEncounter("moon");
+  room.host->SelectCharacter(Inkguard::kId);
+  room.guest->SelectCharacter(LanternKeeper::kId);
+  room.Pump();
+  room.host->SetReady(true);
+  room.guest->SetReady(true);
+  room.Pump();
+  EXPECT_EQ(room.guest->state(), SessionState::kInBattle);
+  if (room.guest->state() != SessionState::kInBattle) return;
+
+  RecordingObserver host, guest;
+  room.host->AttachBattleView(&host);
+  room.guest->AttachBattleView(&guest);
+  EXPECT_EQ(guest.last_snapshot.enemies[0].id, std::string(MoonCarp::kId));
+  for (int count = 1; count <= 4; ++count) {
+    const CardSnapshot& card = guest.last_snapshot.players[1].hand.front();
+    const int target = card.target_type == TargetType::kSingleEnemy ? 0 : kNoTarget;
+    room.guest->battle_controller()->Submit(Command::PlayCard(1, 0, target));
+    room.Pump();
+    EXPECT_EQ(host.last_snapshot.players[1].cards_played, count);
+    EXPECT_TRUE(SameSnapshot(host.last_snapshot, guest.last_snapshot));
+  }
+  room.guest->battle_controller()->Submit(Command::EndTurn(1));
+  room.Pump();
+  room.host->battle_controller()->Submit(Command::EndTurn(0));
+  room.Pump();
+  EXPECT_EQ(guest.last_snapshot.turn_number, 2);
+  EXPECT_EQ(guest.last_snapshot.players[1].cards_played, 0);
+  EXPECT_EQ(guest.last_snapshot.enemies[0].block, 0);
+  EXPECT_EQ(guest.last_snapshot.enemies[0].strength, 0);
+  EXPECT_TRUE(SameSnapshot(host.last_snapshot, guest.last_snapshot));
 }
 
 TEST(Online_HostWaitsAloneBeforeGuestJoins) {

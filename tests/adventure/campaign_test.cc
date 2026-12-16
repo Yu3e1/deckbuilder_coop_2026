@@ -1,4 +1,4 @@
-// 随机生成的两章地图、奇遇、墨坊、墨锭和多章流程的测试。
+// 随机生成的三章地图、奇遇、墨坊、墨锭和多章流程的测试。
 // 规则以 docs/design.md 第 1.5 节为准。
 #include <algorithm>
 #include <map>
@@ -107,15 +107,130 @@ void WalkToMiddle(AdventureRun& run, int hp) {
 
 // ---- 随机生成的地图 ----
 
-TEST(Chapters_TwoChaptersWithTheirOwnEnemies) {
+TEST(BuildPath_FourRolesHaveDistinctAndReachablePaths) {
+  for (const auto& role : Content().character_ids()) {
+    const auto& paths = BuildPathsFor(role);
+    EXPECT_EQ(paths.size(), 3u);
+    EXPECT_TRUE(paths[0].card_ids().empty());
+    const auto pool = Content().RewardPoolFor(role);
+    std::set<std::string> used;
+    for (std::size_t i = 1; i < paths.size(); ++i) {
+      int rare = 0;
+      int signature = 0;
+      const auto& path = paths[i];
+      EXPECT_EQ(path.card_ids().size(), 8u);
+      for (const auto& id : path.card_ids()) {
+        EXPECT_TRUE(Contains(pool, id));
+        EXPECT_TRUE(used.insert(id).second);
+        const auto& card = Content().cards().Get(id);
+        if (card.rarity() == CardRarity::kRare) ++rare;
+        if (!card.traits().signature.empty()) ++signature;
+        EXPECT_TRUE(path.Matches(card.upgrade_id()));
+        EXPECT_EQ(path.Count({id, card.upgrade_id(), "blot_page"}), 2u);
+      }
+      EXPECT_EQ(rare, 3);
+      EXPECT_EQ(signature, 3);
+    }
+  }
+}
+
+TEST(BuildPath_PreviewRestoresCardsAndDoesNotReroll) {
+  const auto map = ShopMap(200);
+  for (const auto& role : Content().character_ids()) {
+    int replacements = 0;
+    int unchanged = 0;
+    for (std::uint32_t seed = 0; seed < 64; ++seed) {
+      AdventureRun run(Content(), map, role, seed);
+      EXPECT_FALSE(run.SelectBuildPath(1));
+      run.EnterNode("start");
+      EXPECT_FALSE(run.SelectBuildPath(2));
+      run.CompleteBattle(Won(40));
+      const auto original = run.reward_choices();
+      EXPECT_EQ(original.size(), 3u);
+      EXPECT_FALSE(run.Apply({RunOpType::kSelectBuildPath, -1}));
+      EXPECT_FALSE(run.SelectBuildPath(3));
+      EXPECT_EQ(run.build_index(), 0u);
+      for (std::size_t i = 1; i <= 2; ++i) {
+        EXPECT_TRUE(run.SelectBuildPath(i));
+        const auto selected = run.reward_choices();
+        EXPECT_EQ(selected[0], original[0]);
+        EXPECT_EQ(selected[1], original[1]);
+        EXPECT_EQ(selected.size(), 3u);
+        EXPECT_EQ(std::set<std::string>(selected.begin(), selected.end()).size(), 3u);
+        EXPECT_TRUE(run.build_path().Count(selected) >= 1);
+        EXPECT_TRUE(Content().cards().Get(selected[2]).rarity() ==
+                    Content().cards().Get(original[2]).rarity());
+        if (run.build_path().Count(original) > 0) {
+          EXPECT_TRUE(selected == original);
+          EXPECT_FALSE(run.replaced_reward());
+          ++unchanged;
+        } else {
+          EXPECT_TRUE(run.replaced_reward());
+          EXPECT_TRUE(run.build_path().Matches(selected.back()));
+          ++replacements;
+        }
+        EXPECT_TRUE(run.SelectBuildPath(0));
+        EXPECT_TRUE(run.reward_choices() == original);
+        EXPECT_TRUE(run.SelectBuildPath(i));
+        EXPECT_TRUE(run.reward_choices() == selected);
+      }
+      const auto pick = run.reward_choices().back();
+      EXPECT_TRUE(run.ChooseReward(2));
+      EXPECT_FALSE(run.ChooseReward(2));
+      EXPECT_FALSE(run.SelectBuildPath(1));
+      EXPECT_FALSE(run.replaced_reward());
+      EXPECT_EQ(run.state().deck_ids().back(), pick);
+      EXPECT_EQ(run.state().deck_ids().size(), 11u);
+    }
+    EXPECT_TRUE(replacements > 0);
+    EXPECT_TRUE(unchanged > 0);
+  }
+}
+
+TEST(BuildPath_PreviewAndSkipPreserveNextShopAndRandomState) {
+  const auto map = ShopMap(200);
+  AdventureRun plain(Content(), map, LanternKeeper::kId, 99);
+  AdventureRun path(Content(), map, LanternKeeper::kId, 99);
+  for (auto* run : {&plain, &path}) {
+    run->EnterNode("start");
+    run->CompleteBattle(Won(50));
+  }
+  for (int i = 0; i < 8; ++i) path.SelectBuildPath(i % 2 + 1);
+  EXPECT_TRUE(plain.SkipReward());
+  EXPECT_TRUE(path.SkipReward());
+  EXPECT_EQ(path.state().deck_ids().size(), 10u);
+  EXPECT_EQ(plain.Save().rng_draws, path.Save().rng_draws);
+  EXPECT_EQ(path.Save().build_index, 2u);
+  plain.EnterNode("middle");
+  path.EnterNode("middle");
+  for (std::size_t i = 0; i < plain.shop().cards.size(); ++i) {
+    EXPECT_EQ(plain.shop().cards[i].id, path.shop().cards[i].id);
+  }
+}
+
+TEST(Chapters_SeedSelectsOnlyTheSecondBoss) {
+  for (std::uint32_t seed = 0; seed < 16; ++seed) {
+    const auto maps = GenerateCampaign(seed);
+    const MapNode* boss = FloorNodes(*maps[1], 8)[0];
+    const Ids expected = {seed % 2 ? MoonCarp::kId : AbyssShade::kId};
+    EXPECT_TRUE(boss->EnemyIds() == expected);
+    EXPECT_TRUE(FloorNodes(*maps[0], 8)[0]->EnemyIds() ==
+                ChapterDefinitions()[0].boss_fight);
+    EXPECT_TRUE(FloorNodes(*maps[2], 8)[0]->EnemyIds() == Ids({SlipMaster::kId}));
+  }
+}
+
+TEST(Chapters_ThreeChaptersWithTheirOwnEnemies) {
   const auto& chapters = ChapterDefinitions();
-  EXPECT_EQ(chapters.size(), 2u);
+  EXPECT_EQ(chapters.size(), 3u);
   EXPECT_EQ(chapters[0].name, std::string("第一章 · 蚀墨书阁"));
   EXPECT_EQ(chapters[1].name, std::string("第二章 · 墨渊"));
   EXPECT_TRUE(chapters[0].boss_fight == Ids({BlankStele::kId}));
   EXPECT_TRUE(chapters[1].boss_fight == Ids({AbyssShade::kId}));
   EXPECT_EQ(chapters[0].boss_relic_choices, 3u);
-  EXPECT_EQ(chapters[1].boss_relic_choices, 0u);
+  EXPECT_EQ(chapters[1].boss_relic_choices, 3u);
+  EXPECT_TRUE(chapters[2].boss_fight == Ids({SlipMaster::kId}));
+  EXPECT_EQ(chapters[2].boss_relic_choices, 0u);
   // 表里写到的每个敌人都注册过。
   for (const ChapterDefinition& chapter : chapters) {
     std::vector<Fight> fights = chapter.easy_fights;
@@ -132,10 +247,10 @@ TEST(Chapters_TwoChaptersWithTheirOwnEnemies) {
       }
     }
   }
-  // 遗物池：20 个里去掉开局的旧书签和只对联机有用的同砚结。
+  // 遗物池：32 件里去掉旧书签和同砚结，抽取时再按角色筛选。
   const Ids pool = AdventureRelicPoolIds();
-  EXPECT_EQ(pool.size(), 18u);
-  EXPECT_EQ(std::set<std::string>(pool.begin(), pool.end()).size(), 18u);
+  EXPECT_EQ(pool.size(), 30u);
+  EXPECT_EQ(std::set<std::string>(pool.begin(), pool.end()).size(), 30u);
   EXPECT_FALSE(Contains(pool, OldBookmark::kId));
   EXPECT_FALSE(Contains(pool, FellowKnot::kId));
   EXPECT_TRUE(StartingRelicIds() == Ids({OldBookmark::kId}));
@@ -230,9 +345,10 @@ TEST(Generate_SameSeedSameMapAndSeedsDiffer) {
   for (std::uint32_t seed = 0; seed < 40; ++seed) {
     const auto first = GenerateCampaign(seed);
     const auto second = GenerateCampaign(seed);
-    EXPECT_EQ(first.size(), 2u);
+    EXPECT_EQ(first.size(), 3u);
     EXPECT_EQ(fingerprint(*first[0]), fingerprint(*second[0]));
     EXPECT_EQ(fingerprint(*first[1]), fingerprint(*second[1]));
+    EXPECT_EQ(fingerprint(*first[2]), fingerprint(*second[2]));
     // 两章的地图不是同一张。
     EXPECT_TRUE(first[0]->start_id() != first[1]->start_id());
     shapes.insert(fingerprint(*first[0]));
@@ -255,12 +371,15 @@ TEST(Generate_AllNodeKindsAndAllFightsShowUpAcrossSeeds) {
     }
   }
   EXPECT_EQ(kinds.size(), 7u);  // 战斗、精英、休整、宝箱、奇遇、墨坊、首领
-  std::size_t defined = 0;
+  std::set<Ids> expected;
   for (const ChapterDefinition& chapter : ChapterDefinitions()) {
-    defined += chapter.easy_fights.size() + chapter.hard_fights.size() +
-               chapter.elite_fights.size() + 1;
+    expected.insert(chapter.easy_fights.begin(), chapter.easy_fights.end());
+    expected.insert(chapter.hard_fights.begin(), chapter.hard_fights.end());
+    expected.insert(chapter.elite_fights.begin(), chapter.elite_fights.end());
+    expected.insert(chapter.boss_fight);
   }
-  EXPECT_EQ(fights.size(), defined);
+  expected.insert(Ids{MoonCarp::kId});
+  EXPECT_TRUE(fights == expected);
 }
 
 // ---- 墨锭 ----
@@ -288,15 +407,15 @@ TEST(Gold_BattlesPayTheirNodesReward) {
 }
 
 TEST(RunState_LoseHpStopsAtOneAndMaxHpCanGrow) {
-  RunState state(Content(), Blightscribe::kId);  // 70 点生命
+  RunState state(Content(), Blightscribe::kId);
   EXPECT_EQ(state.LoseHp(10), 10);
-  EXPECT_EQ(state.hp(), 60);
-  EXPECT_EQ(state.LoseHp(500), 59);
+  EXPECT_EQ(state.hp(), Blightscribe::kMaxHp - 10);
+  EXPECT_EQ(state.LoseHp(500), Blightscribe::kMaxHp - 11);
   EXPECT_EQ(state.hp(), 1);
   EXPECT_EQ(state.LoseHp(5), 0);
   EXPECT_TRUE(state.IsAlive());
   state.IncreaseMaxHp(5);
-  EXPECT_EQ(state.max_hp(), 75);
+  EXPECT_EQ(state.max_hp(), Blightscribe::kMaxHp + 5);
   EXPECT_EQ(state.hp(), 6);  // 上限涨多少，当前生命也涨多少
 }
 
@@ -464,8 +583,8 @@ TEST(Event_RandomRareCardComesFromTheCharactersPool) {
     EXPECT_TRUE(Content().cards().Get(card_id).rarity() == CardRarity::kRare);
     seen.insert(card_id);
   }
-  // 蚀师自己的 5 张稀有牌和 4 张通用稀有牌都会出现。
-  EXPECT_EQ(seen.size(), 9u);
+  // 蚀师奖励池中的 6 张稀有牌和 4 张通用稀有牌都会出现。
+  EXPECT_EQ(seen.size(), 10u);
 }
 
 TEST(Event_UpgradeRandomCardUpgradesExactlyOne) {
@@ -573,6 +692,42 @@ TEST(Event_RandomNodesAvoidRepeatsWithinOneRun) {
 }
 
 // ---- 墨坊 ----
+
+TEST(Signature_ShopOnlyOffersOwnersRelicsAndSaveRejectsMismatch) {
+  const auto map = SmallMap(std::unique_ptr<MapNode>(new ShopNode(
+      {"middle", "墨坊", 2, {1.0f, 0.0f}, {"boss"}})), 300,
+      SignatureRelicIds());
+  for (const auto& role : Content().character_ids()) {
+    AdventureRun run(Content(), map, role, 42);
+    WalkToMiddle(run, 40);
+    EXPECT_EQ(run.shop().relics.size(), 2u);
+    for (const auto& item : run.shop().relics) {
+      EXPECT_EQ(Content().CreateRelic(item.id)->owner_id(), role);
+    }
+    int allowed = 0;
+    for (const auto& id : AdventureRelicPoolIds()) {
+      if (Content().CreateRelic(id)->CanEquip(role)) ++allowed;
+    }
+    EXPECT_EQ(allowed, 21);
+    const auto trial = Content().SignatureTrial(role);
+    RunSave save;
+    save.character_id = role;
+    save.hp = save.max_hp = 40;
+    save.deck_ids = trial.deck_ids;
+    save.relic_ids = trial.relic_ids;
+    RunSave decoded;
+    EXPECT_TRUE(DecodeRunSave(EncodeRunSave(save), &decoded));
+    const RunState restored(Content(), decoded);
+    EXPECT_TRUE(restored.deck_ids() == save.deck_ids);
+    EXPECT_TRUE(restored.relic_ids() == save.relic_ids);
+    const std::string wrong = role == Inkguard::kId
+        ? CeladonCup::kId : TortoiseStone::kId;
+    decoded.relic_ids.push_back(wrong);
+    EXPECT_THROW(RunState(Content(), decoded), std::invalid_argument);
+    auto hero = Content().CreateCharacter(role);
+    EXPECT_THROW(hero->AddRelic(Content().CreateRelic(wrong)), std::invalid_argument);
+  }
+}
 
 TEST(Shop_StocksCardsRelicsAndOneRemoval) {
   const AdventureMap map = ShopMap(500);
@@ -761,6 +916,13 @@ void WalkChapter(AdventureRun& run, int hp) {
         EXPECT_TRUE(run.EnterNode(run.AvailableNodeIds().front()));
         break;
       case RunPhase::kInBattle:
+        if (run.current_node()->type() == NodeType::kBoss) {
+          const int hp_percent[] = {110, 116, 122};
+          EXPECT_EQ(run.CurrentBattleTuning().enemy_hp_percent,
+                    hp_percent[run.chapter_index()]);
+          EXPECT_EQ(run.CurrentBattleTuning().enemy_strength,
+                    run.chapter_index() == 2 ? 1 : 0);
+        }
         EXPECT_TRUE(run.CompleteBattle(Won(hp)));
         break;
       case RunPhase::kChoosingRelic:
@@ -788,7 +950,7 @@ void WalkChapter(AdventureRun& run, int hp) {
 
 TEST(Campaign_BeatingTheFirstBossLeadsIntoChapterTwo) {
   AdventureRun run(Content(), GenerateCampaign(11), Inkguard::kId, 11);
-  EXPECT_EQ(run.chapter_count(), 2u);
+  EXPECT_EQ(run.chapter_count(), 3u);
   EXPECT_EQ(run.chapter_index(), 0u);
   EXPECT_EQ(run.map().name(), std::string("第一章 · 蚀墨书阁"));
   EXPECT_TRUE(run.state().relic_ids() == Ids({OldBookmark::kId}));
@@ -867,8 +1029,10 @@ TEST(Campaign_FinalBossEndsTheRunWithoutRewards) {
     EXPECT_EQ(run.chapter_index(), 1u);
     const std::size_t relics = run.state().relic_ids().size();
     WalkChapter(run, 40);
+    EXPECT_EQ(run.chapter_index(), 2u);
+    WalkChapter(run, 40);
     EXPECT_TRUE(run.phase() == RunPhase::kVictory);
-    EXPECT_EQ(run.chapter_index(), 1u);
+    EXPECT_EQ(run.chapter_index(), 2u);
     EXPECT_TRUE(run.reward_choices().empty());
     EXPECT_TRUE(run.relic_choices().empty());
     EXPECT_EQ(run.path().size(), 8u);
@@ -923,7 +1087,7 @@ BattleSnapshot PlayOut(Battle& battle) {
 }
 
 TEST(Campaign_RealBattlesPlayToAnEndForManySeeds) {
-  // 真的把每一场战斗打完：两个角色各 40 局，随机选路，什么都买、什么都拿。
+  // 真的把每一场战斗打完：每个角色各 40 局，随机选路，什么都买、什么都拿。
   // 不管输赢，每一局都必须正常结束，不能卡住或抛异常。
   int finished = 0;
   int reached_chapter_two = 0;
@@ -993,10 +1157,10 @@ TEST(Campaign_RealBattlesPlayToAnEndForManySeeds) {
       EXPECT_TRUE(run.IsOver());
       EXPECT_TRUE(run.state().gold() >= 0);
       finished += run.IsOver() ? 1 : 0;
-      reached_chapter_two += run.chapter_index() == 1 ? 1 : 0;
+      reached_chapter_two += run.chapter_index() >= 1 ? 1 : 0;
     }
   }
-  EXPECT_EQ(finished, 80);
+  EXPECT_EQ(finished, 40 * static_cast<int>(Content().character_ids().size()));
   // 这种打法很笨，不要求通关，但至少有几局能走进第二章，
   // 两章的敌人也都遇到过。
   EXPECT_TRUE(reached_chapter_two > 0);

@@ -43,6 +43,12 @@ void AppDelegate::initGLContextAttrs() {
 }
 
 bool AppDelegate::applicationDidFinishLaunching() {
+#ifdef MOYUAN_PORTABLE
+  // 便携测试版单独存档，避免与已安装的版本共用进度。
+  auto* files = cocos2d::FileUtils::getInstance();
+  const std::string saves = files->getDefaultResourceRootPath() + "saves/";
+  if (files->createDirectory(saves)) files->setWritablePath(saves);
+#endif
   auto* director = cocos2d::Director::getInstance();
   auto* glview = director->getOpenGLView();
   if (glview == nullptr) {

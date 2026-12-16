@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/content/game_content.h"
+#include "adventure/chapters.h"
 
 namespace deckbuilder {
 
@@ -136,9 +137,25 @@ void ClientSession::StartAdventure(const Message& message) {
   }
   DropAdventure();
   try {
-    run_ = CoopAdventure::MakeMemberRun(GameContent::Instance(),
-                                        message.character_ids[me],
-                                        message.seed, me, message.difficulty);
+    if (message.text.empty()) {
+      run_ = CoopAdventure::MakeMemberRun(GameContent::Instance(),
+                                          message.character_ids[me],
+                                          message.seed, me, message.difficulty);
+    } else {
+      RunSave save;
+      if (!DecodeRunSave(message.text, &save) ||
+          save.character_id != message.character_ids[me] ||
+          save.difficulty != message.difficulty) {
+        host_->Close();
+        return;
+      }
+      run_ = AdventureRun::Restore(GameContent::Instance(),
+                                   GenerateCampaign(message.seed), save);
+      if (!run_) {
+        host_->Close();
+        return;
+      }
+    }
   } catch (const std::exception&) {
     return;  // 不认识的角色：两边的游戏内容不一样，没法一起走
   }

@@ -1,9 +1,8 @@
-// 全部 18 个遗物。前三个是第一版就有的，分别覆盖「战斗开始」「出牌」
-// 「回合结束」三个触发时机；中间六个补上了「回合开始」，并加了一个双人
-// 联动；最后九个用到了晕墨、纸裂、消耗这些后来加的规则，还多了「敌人倒下」
-// 和「战斗胜利」两个时机。
+// 20 件通用遗物和 12 件角色专属遗物。
 #ifndef CLASSES_CORE_RELIC_RELICS_H_
 #define CLASSES_CORE_RELIC_RELICS_H_
+
+#include <vector>
 
 #include "core/relic/relic.h"
 
@@ -118,7 +117,7 @@ class EverLamp : public Relic {
 };
 
 // 书衣（出牌）：每打出一张牌，获得 1 点护盾。
-// 联动：出牌多的牌组；砚卫的「凝墨」能把攒下的护盾留一半。
+// 联动：出牌多的牌组；砚卫的「凝墨」能把部分护盾留到下个回合。
 class BookJacket : public Relic {
  public:
   static constexpr char kId[] = "book_jacket";
@@ -274,6 +273,127 @@ class VermilionBrush : public Relic {
   VermilionBrush();
 
   void OnGlyphCompleted(BattleContext& ctx, PlayerCharacter& owner) override;
+};
+
+std::vector<std::string> SignatureRelicIds();
+
+// 玄武砚（砚卫）回合结束时有至少 10 点护盾，下回合多抽 1 张牌。
+class TortoiseStone final : public Relic {
+ public:
+  static constexpr char kId[] = "tortoise_stone";
+  TortoiseStone();
+  void OnTurnEnd(BattleContext& ctx, PlayerCharacter& owner) override;
+};
+
+// 云纹扣（砚卫）回合开始时若仍有护盾，再获得 2 点护盾。
+class CloudClasp final : public Relic {
+ public:
+  static constexpr char kId[] = "cloud_clasp";
+  CloudClasp();
+  void OnTurnStart(BattleContext& ctx, PlayerCharacter& owner) override;
+};
+
+// 叩玉（砚卫）每回合首次在有至少 8 点护盾时用攻击牌命中存活目标，追击 3 点。
+class EchoStone final : public Relic {
+ public:
+  static constexpr char kId[] = "echo_stone";
+  EchoStone();
+  void OnCardPlayed(BattleContext& ctx, PlayerCharacter& owner,
+      const Card& card, Enemy* target) override;
+
+ private:
+  int last_turn_ = 0;
+};
+
+// 青瓷毒盏（蚀师）每场战斗第一次施毒时，给该目标额外施加 2 层中毒。
+class CeladonCup final : public Relic {
+ public:
+  static constexpr char kId[] = "celadon_cup";
+  CeladonCup();
+  int BonusPoison(BattleContext& ctx, PlayerCharacter& owner) override;
+
+ private:
+  bool used_ = false;
+};
+
+// 药囊（蚀师）中毒的敌人倒下时，回复 1 点生命。
+class AntidotePouch final : public Relic {
+ public:
+  static constexpr char kId[] = "antidote_pouch";
+  AntidotePouch();
+  void OnEnemyDied(BattleContext& ctx, PlayerCharacter& owner,
+      const Enemy& enemy) override;
+};
+
+// 碧玉杵（蚀师）回合结束时，场上有中毒的敌人就获得 2 点护盾。
+class JadeMortar final : public Relic {
+ public:
+  static constexpr char kId[] = "jade_mortar";
+  JadeMortar();
+  void OnTurnEnd(BattleContext& ctx, PlayerCharacter& owner) override;
+};
+
+// 白玉印（刻印师）每场战斗全队首次成字时，自己回复 1 点能量。
+class WhiteJadeSeal final : public Relic {
+ public:
+  static constexpr char kId[] = "white_jade_seal";
+  WhiteJadeSeal();
+  void OnGlyphCompleted(BattleContext& ctx, PlayerCharacter& owner) override;
+
+ private:
+  bool used_ = false;
+};
+
+// 丹砂泥（刻印师）每场战斗全队每成两个字，对所有敌人造成 3 点伤害。
+class RedSealPaste final : public Relic {
+ public:
+  static constexpr char kId[] = "red_seal_paste";
+  RedSealPaste();
+  void OnGlyphCompleted(BattleContext& ctx, PlayerCharacter& owner) override;
+
+ private:
+  int glyphs_ = 0;
+};
+
+// 印匣（刻印师）每回合首次成字时，下一回合多抽 1 张牌。
+class SealCase final : public Relic {
+ public:
+  static constexpr char kId[] = "seal_case";
+  SealCase();
+  void OnGlyphCompleted(BattleContext& ctx, PlayerCharacter& owner) override;
+
+ private:
+  int last_turn_ = 0;
+};
+
+// 长明灯芯（执灯人）每回合打出第 4 张牌后，获得 3 点护盾。
+class EverlastingWick final : public Relic {
+ public:
+  static constexpr char kId[] = "everlasting_wick";
+  EverlastingWick();
+  void OnCardPlayed(BattleContext& ctx, PlayerCharacter& owner,
+      const Card& card, Enemy* target) override;
+};
+
+// 纱灯罩（执灯人）每回合首次打出 0 费牌后，获得 2 点护盾。
+class LampShade final : public Relic {
+ public:
+  static constexpr char kId[] = "lamp_shade";
+  LampShade();
+  void OnCardPlayed(BattleContext& ctx, PlayerCharacter& owner,
+      const Card& card, Enemy* target) override;
+
+ private:
+  int last_turn_ = 0;
+};
+
+// 夜火石（执灯人）每回合打出第 5 张牌后，对随机一个敌人造成 5 点伤害。
+class NightFlint final : public Relic {
+ public:
+  static constexpr char kId[] = "night_flint";
+  NightFlint();
+  void OnCardPlayed(BattleContext& ctx, PlayerCharacter& owner,
+      const Card& card, Enemy* target) override;
 };
 
 }  // namespace deckbuilder

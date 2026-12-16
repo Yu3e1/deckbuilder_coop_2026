@@ -47,6 +47,10 @@ class RoomServer {
   RoomServer& operator=(const RoomServer&) = delete;
 
   void set_logger(Logger logger);
+  void EnableCheckpoints(std::string code, Room::Options storage) {
+    save_code_ = std::move(code);
+    storage_ = std::move(storage);
+  }
   // 之后新开的房间里，联机冒险都用这个种子（测试用）。0 表示每一局现取
   // 随机的。
   void set_adventure_seed(std::uint32_t seed) { adventure_seed_ = seed; }
@@ -78,6 +82,8 @@ class RoomServer {
   Room::BattleFactory factory_;
   std::vector<std::string> encounter_ids_;
   std::uint32_t adventure_seed_ = 0;
+  std::string save_code_;
+  Room::Options storage_;
   std::mt19937 rng_;
   Logger logger_;
   // 房间号 → 房间。用有序的 map，运行记录和测试里的顺序是确定的。

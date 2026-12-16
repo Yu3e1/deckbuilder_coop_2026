@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "net/channel.h"
+#include "net/resume_channel.h"
 
 namespace deckbuilder {
 
@@ -51,6 +51,7 @@ class Greeter {
   std::unique_ptr<ChannelListener> listener_;
   std::size_t max_pending_;
   Logger logger_;
+  std::map<std::string, std::weak_ptr<ResumeChannel::Link>> tickets_;
   // 已连接、还没发 kHello 的连接，按到达顺序排列。
   std::vector<std::unique_ptr<MessageChannel>> pending_;
 };

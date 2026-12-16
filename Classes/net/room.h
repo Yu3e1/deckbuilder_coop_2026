@@ -73,6 +73,8 @@ class Room {
     std::string encounter_id;
     // 联机冒险用的种子。0 表示每一局现取一个随机的；测试里填固定值。
     std::uint32_t adventure_seed = 0;
+    std::function<std::vector<RunSave>()> load;
+    std::function<bool(const std::vector<RunSave>&)> save;
   };
 
   Room(BattleFactory factory, Options options);
@@ -181,6 +183,9 @@ class Room {
   PartyState party_;
   // 冒险里有人投了票或者做了操作，这一轮结束时要推进一下。
   bool adventure_dirty_ = false;
+  bool save_enabled_ = false;
+  int saved_floor_ = -1;
+  void SaveCheckpoint();
   BattleSnapshot snapshot_;
   // 这场战斗的结果是否已经写进运行记录（只写一次）。
   bool result_logged_ = false;

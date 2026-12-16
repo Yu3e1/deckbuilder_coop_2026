@@ -91,6 +91,8 @@ class GameContent : public BattleContent {
   const std::vector<Encounter>& encounters() const { return encounters_; }
   // 练习战（单人练习和联机房间）里每名玩家带的墨丸。
   std::vector<std::string> PracticeItemIds() const;
+  // 单人练习战专用，不修改冒险牌组。
+  PlayerSetup SignatureTrial(const std::string& character_id) const;
   // 按 id 查找练习战。id 不存在时抛出 std::out_of_range。
   const Encounter& EncounterById(const std::string& id) const;
 
@@ -130,6 +132,11 @@ class GameContent : public BattleContent {
       const std::vector<std::string>& seat_names) const;
 
  private:
+  void RegisterCharacters();
+  void RegisterRelics();
+  void RegisterEnemies();
+  void RegisterEncounters();
+
   CardLibrary cards_;
   CardLibrary items_;
   std::vector<std::string> item_ids_;

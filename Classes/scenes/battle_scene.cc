@@ -11,7 +11,9 @@
 #include <utility>
 #include <vector>
 
+#include "core/character/characters.h"
 #include "core/content/game_content.h"
+#include "core/enemy/enemies.h"
 #include "scenes/battle_setup_scene.h"
 #include "scenes/lobby_scene.h"
 #include "scenes/main_menu_scene.h"
@@ -45,8 +47,8 @@ const cocos2d::Color3B kErrorText(255, 110, 110);
 const cocos2d::Color3B kDamageFloat(255, 110, 90);
 const cocos2d::Color3B kPoisonFloat(160, 214, 120);
 const cocos2d::Color3B kHealFloat(140, 226, 150);
-const cocos2d::Color3B kBlockFloat(150, 196, 240);
-const cocos2d::Color3B kEnergyColor(168, 118, 36);
+const cocos2d::Color3B kBlockFloat(144, 220, 201);
+const cocos2d::Color3B kEnergyColor(34, 105, 93);
 const cocos2d::Color3B kRelicColor(126, 96, 46);
 const cocos2d::Color3B kMateRelicColor(70, 92, 112);
 
@@ -103,7 +105,7 @@ constexpr float kCardTipRightLimit = 1040.0f;
 // ---- 动效 ----
 // 回合横幅滑过去要留出的时间。
 constexpr float kBannerGap = 0.5f;
-// 一次伤害达到这个数算重击：目标抖得更厉害，场面跟着震一下。
+// 一次伤害达到这个数算重击：笔触更宽，后退稍远。
 constexpr int kHeavyHit = 12;
 constexpr int kSlideActionTag = 201;
 // 打出的牌飞到目标要这么久，伤害在它飞到的时候落下。
@@ -112,10 +114,10 @@ constexpr float kCardFlightTime = 0.16f;
 constexpr float kResultPause = 0.35f;
 
 // 字帖面板：宣纸色的格子里写着墨色的字。
-const cocos2d::Color3B kCopybookColor(52, 48, 44);
+const cocos2d::Color3B kCopybookColor(233, 224, 201);
 const cocos2d::Color3B kPaperColor(232, 224, 205);
 const cocos2d::Color3B kInkColor(30, 28, 26);
-const cocos2d::Color3B kWrittenStrokeText(236, 196, 84);
+const cocos2d::Color3B kWrittenStrokeText(24, 102, 91);
 const cocos2d::Color3B kPassButtonColor(50, 110, 120);
 // 墨丸那一排：在「结束回合」（双人时是「递牌」）的上面。
 constexpr float kPillSize = 40.0f;
@@ -291,7 +293,23 @@ void BattleScene::UpdateOnline() {
 }
 
 void BattleScene::BuildStaticLayout() {
+  // 石台边缘在原图自底向上约 53% 处，放在角色脚底略上方。
   addChild(MakeBackdrop());
+  if (auto* scene = cocos2d::Sprite::create("images/terrace.png")) {
+    const float height = (kFloorY + 24) / 0.53f;
+    scene->setAnchorPoint(cocos2d::Vec2::ZERO);
+    scene->setScale(1280 / scene->getContentSize().width,
+                    height / scene->getContentSize().height);
+    scene->setOpacity(100);
+    addChild(scene);
+  }
+  auto* header = cocos2d::DrawNode::create();
+  header->drawSolidRect({0, 670}, {1280, 720}, {0.06f, 0.09f, 0.1f, 0.66f});
+  addChild(header);
+  auto* ground = cocos2d::LayerGradient::create(
+      cocos2d::Color4B(24, 35, 36, 0), cocos2d::Color4B(15, 21, 23, 255));
+  ground->setContentSize(cocos2d::Size(1280, 460));
+  addChild(ground);
 
   turn_label_ = MakeLabel("", 22.0f, kIntentText);
   turn_label_->setPosition(20.0f, 682.0f);
@@ -342,6 +360,13 @@ void BattleScene::BuildStaticLayout() {
                  });
   settings_button->setPosition(cocos2d::Vec2(1192.0f, 678.0f));
   addChild(settings_button, 2);
+  log_layer_->setVisible(false);
+  auto* report = MakeButton("战报", cocos2d::Size(72, 32),
+                           cocos2d::Color3B(53, 78, 76), [this] {
+    log_layer_->setVisible(!log_layer_->isVisible());
+  });
+  report->setPosition(cocos2d::Vec2(1108, 678));
+  addChild(report, 2);
 
   // 鼠标移动：手牌放大、指向箭头、说明文字都跟着它。右键取消选中的牌。
   auto* mouse = cocos2d::EventListenerMouse::create();
@@ -585,6 +610,10 @@ void BattleScene::ScheduleEventFx(const BattleEvent& event) {
         if (event.value > 0) {
           target->PlayHit(delay, heavy);
         }
+        if (event.type == EventType::kDamage) {
+          target->PlayInk(event.value > 0 ? UnitView::Ink::Hit
+                                         : UnitView::Ink::Guard, delay, heavy);
+        }
       }
       if (event.type == EventType::kDamage && !lunge_source_.empty() &&
           event.source == lunge_source_) {
@@ -593,9 +622,6 @@ void BattleScene::ScheduleEventFx(const BattleEvent& event) {
         }
         lunge_source_.clear();
       }
-      if (heavy) {
-        ShakeStage(delay);
-      }
       unit_fx_until_[event.target] = fx_time_;
       fx_time_ += enemy_acting_ ? 0.26f : 0.1f;
       break;
@@ -603,6 +629,13 @@ void BattleScene::ScheduleEventFx(const BattleEvent& event) {
     case EventType::kHealed:
     case EventType::kBlockGained:
       SpawnEventText(event, delay);
+      if (event.value > 0) {
+        if (auto* target = UnitByName(event.target)) {
+          target->PlayInk(event.type == EventType::kHealed ? UnitView::Ink::Heal
+                                                          : UnitView::Ink::Guard,
+                          delay);
+        }
+      }
       unit_fx_until_[event.target] = fx_time_;
       fx_time_ += enemy_acting_ ? 0.14f : 0.06f;
       break;
@@ -662,14 +695,17 @@ void BattleScene::SpawnEventText(const BattleEvent& event, float delay) {
     return;  // 例如刚被召唤出来、还没画过的敌人
   }
   // 连着几条左右错开一点，不会叠成一团。
-  const float shift = static_cast<float>(float_burst_ % 3) * 26.0f - 26.0f;
+  float shift = static_cast<float>(float_burst_ % 3) * 26.0f - 26.0f;
+  if (snapshot_.players.size() == 1 && snapshot_.enemies.size() == 1) {
+    shift += unit->is_enemy() ? -120.0f : 120.0f;
+  }
   ++float_burst_;
   const bool heavy = event.value >= kHeavyHit &&
                      event.type != EventType::kBlockGained &&
                      event.type != EventType::kHealed;
   SpawnFloatText(float_layer_, text,
                  unit->HeadPosition() + cocos2d::Vec2(shift, 0.0f), color,
-                 heavy ? 40.0f : 30.0f, delay);
+                 heavy ? 35.0f : 25.0f, delay);
 }
 
 void BattleScene::ShowBanner(const std::string& text, float delay) {
@@ -706,15 +742,6 @@ void BattleScene::ShowBanner(const std::string& text, float delay) {
       cocos2d::EaseIn::create(
           cocos2d::MoveTo::create(0.16f, cocos2d::Vec2(kScreenWidth, y)), 2.5f),
       cocos2d::RemoveSelf::create(), nullptr));
-}
-
-void BattleScene::ShakeStage(float delay) {
-  stage_layer_->runAction(cocos2d::Sequence::create(
-      cocos2d::DelayTime::create(delay),
-      cocos2d::MoveBy::create(0.03f, cocos2d::Vec2(7.0f, -4.0f)),
-      cocos2d::MoveBy::create(0.04f, cocos2d::Vec2(-12.0f, 7.0f)),
-      cocos2d::MoveBy::create(0.04f, cocos2d::Vec2(8.0f, -5.0f)),
-      cocos2d::MoveTo::create(0.04f, cocos2d::Vec2::ZERO), nullptr));
 }
 
 int BattleScene::HandIndexAt(const cocos2d::Vec2& point) const {
@@ -1154,7 +1181,8 @@ void BattleScene::RefreshUnits() {
       }
       // 生命越多的敌人越大，首领明显大一圈；位置挤的时候不超过一格的宽度。
       float scale = 0.88f + static_cast<float>(enemy.max_hp) / 220.0f;
-      scale = std::max(0.9f, std::min(scale, 1.42f));
+      // 招式名和图标还要上下浮动，给顶栏留出空间。
+      scale = std::max(0.9f, std::min(scale, 1.15f));
       scale = std::min(scale, slot / 134.0f);
       UnitView* view = UnitView::Create(enemy.name, true, scale);
       view->setPosition(target);
@@ -1222,11 +1250,24 @@ void BattleScene::RefreshHud() {
   }
   const PlayerSnapshot& me = snapshot_.players[local];
 
-  // 左下角：能量印，下面是抽牌堆。
-  constexpr float kEnergySide = 58.0f;
-  cocos2d::Node* energy = MakeSeal(std::to_string(me.energy), kEnergySide,
-                                   me.energy > 0 ? kEnergyColor : theme::kAsh);
-  energy->setPosition(kDrawPilePosition.x - kEnergySide / 2, 136.0f);
+  // 玉石与数字分层，点数始终来自当前快照。
+  auto* energy = cocos2d::Node::create();
+  energy->setPosition(kDrawPilePosition.x, 179);
+  if (auto* jade = MakeJadePart(JadePart::Orb, cocos2d::Size(84, 84))) {
+    if (me.energy <= 0) jade->setColor({148, 154, 152});
+    energy->addChild(jade);
+  } else {
+    auto* disc = cocos2d::DrawNode::create();
+    disc->drawSolidCircle({0, 0}, 40, 0, 64, {0.82f, 0.69f, 0.44f, 1});
+    disc->drawSolidCircle({0, 0}, 37, 0, 64,
+        cocos2d::Color4F(me.energy > 0 ? kEnergyColor : theme::kAsh));
+    energy->addChild(disc);
+  }
+  auto* value = MakeTitle(std::to_string(me.energy), 44, {255, 242, 210});
+  value->setAnchorPoint(cocos2d::Vec2::ANCHOR_MIDDLE);
+  value->enableOutline({24, 42, 36, 220}, 1);
+  FitLabelWidth(value, 54);
+  energy->addChild(value);
   hud_layer_->addChild(energy);
   auto* energy_caption = MakeLabel("能量", 13.0f, kIntentText);
   energy_caption->setAnchorPoint(cocos2d::Vec2::ANCHOR_MIDDLE_TOP);
@@ -1538,14 +1579,23 @@ void BattleScene::RefreshCopybook() {
   cocos2d::ui::Layout* panel = MakePanel(size, kCopybookColor);
   panel->setPosition(kCopybookPosition +
                      cocos2d::Vec2(0.0f, 130.0f - size.height));
+  if (snapshot_.enemies.size() == 1 && snapshot_.players.size() == 1)
+    panel->setPositionX(475);
   copybook_layer_->addChild(panel);
+  const cocos2d::Color3B muted(90, 79, 63), red(167, 46, 31);
+  for (float x : {-5.0f, size.width}) {
+    auto* roller = MakePanel(cocos2d::Size(5, size.height+8),
+                             cocos2d::Color3B(110, 76, 48));
+    roller->setPosition(cocos2d::Vec2(x, -4));
+    panel->addChild(roller);
+  }
 
-  auto* title = MakeLabel("字帖", 14.0f, kDimText);
+  auto* title = MakeLabel("字帖", 14.0f, muted);
   title->setPosition(10.0f, title_y);
   panel->addChild(title);
 
   if (!book.active) {
-    auto* empty = MakeLabel("牌组里的笔画凑不出字", 15.0f, kDimText);
+    auto* empty = MakeLabel("牌组里的笔画凑不出字", 15.0f, muted);
     empty->setPosition(10.0f, size.height / 2 - 10.0f);
     panel->addChild(empty);
     return;
@@ -1553,7 +1603,7 @@ void BattleScene::RefreshCopybook() {
 
   auto* count =
       MakeLabel("已写成 " + std::to_string(book.completed_count) + " 个字",
-                13.0f, kDimText);
+                13.0f, muted);
   count->setAnchorPoint(cocos2d::Vec2::ANCHOR_BOTTOM_RIGHT);
   count->setPosition(size.width - 10.0f, title_y);
   panel->addChild(count);
@@ -1569,7 +1619,7 @@ void BattleScene::RefreshCopybook() {
   glyph->setPosition(box_side / 2, box_side / 2);
   box->addChild(glyph);
 
-  // 右边第一行：笔顺。写过的是金色，下一笔是白色并且下面有一道线，
+  // 右边第一行：笔顺。写过的是青色，下一笔是朱红色并且下面有一道线，
   // 还没轮到的是灰色。
   const float stroke_left = box_side + 22.0f;
   const float stroke_step = 30.0f;
@@ -1580,13 +1630,13 @@ void BattleScene::RefreshCopybook() {
     const float x = stroke_left + static_cast<float>(i) * stroke_step;
     auto* stroke = MakeTitle(ToName(book.current.strokes[i]), 22.0f,
                              written ? kWrittenStrokeText
-                             : next  ? cocos2d::Color3B::WHITE
-                                     : kDimText);
+                             : next  ? red
+                                     : muted);
     stroke->setPosition(x, stroke_y);
     panel->addChild(stroke);
     if (next) {
       cocos2d::ui::Layout* underline =
-          MakePanel(cocos2d::Size(22.0f, 3.0f), cocos2d::Color3B::WHITE);
+          MakePanel(cocos2d::Size(22.0f, 3.0f), red);
       underline->setPosition(cocos2d::Vec2(x - 1.0f, stroke_y - 5.0f));
       panel->addChild(underline);
     }
@@ -1595,13 +1645,13 @@ void BattleScene::RefreshCopybook() {
   if (compact) {
     // 矮的样子：效果只留两行小字，下一个字写在标题那一行。
     auto* effect = MakeLabel("写成：" + book.current.effect, 12.0f,
-                             cocos2d::Color3B::WHITE,
+                             kInkColor,
                              size.width - stroke_left - 10.0f);
     effect->setAnchorPoint(cocos2d::Vec2::ANCHOR_TOP_LEFT);
     effect->setPosition(stroke_left, stroke_y - 8.0f);
     panel->addChild(effect);
     if (!book.next.name.empty()) {
-      auto* next = MakeLabel("下一个字：" + book.next.name, 12.0f, kDimText);
+      auto* next = MakeLabel("下一个字：" + book.next.name, 12.0f, muted);
       next->setPosition(stroke_left, title_y + 1.0f);
       panel->addChild(next);
     }
@@ -1609,7 +1659,7 @@ void BattleScene::RefreshCopybook() {
   }
 
   auto* effect = MakeLabel("写成：" + book.current.effect, 13.0f,
-                           cocos2d::Color3B::WHITE, size.width - 108.0f);
+                           kInkColor, size.width - 108.0f);
   effect->setAnchorPoint(cocos2d::Vec2::ANCHOR_TOP_LEFT);
   effect->setPosition(stroke_left, 70.0f);
   panel->addChild(effect);
@@ -1617,7 +1667,7 @@ void BattleScene::RefreshCopybook() {
   if (!book.next.name.empty()) {
     auto* next = MakeLabel("下一个字：" + book.next.name + "（" +
                                StrokeSequenceText(book.next.strokes) + "）",
-                           12.0f, kDimText);
+                           12.0f, muted);
     next->setPosition(stroke_left, 6.0f);
     panel->addChild(next);
   }
@@ -2300,6 +2350,26 @@ std::string BattleScene::DefaultHint() const {
     if (me.ended_turn) {
       return "你已结束回合，等待队友";
     }
+    std::string hint;
+    if (me.character_id == LanternKeeper::kId &&
+        LanternKeeper::IsLanternTurn(snapshot_.turn_number) &&
+        me.cards_played < LanternKeeper::kLightAt) {
+      hint = "续灯 " + std::to_string(me.cards_played) + "/" +
+             std::to_string(LanternKeeper::kLightAt) + " · 满后回 1 能量";
+    }
+    for (const auto& enemy : snapshot_.enemies) {
+      if (!enemy.alive || enemy.id != MoonCarp::kId ||
+          enemy.intent.type != IntentType::kSpecial) continue;
+      int best = 0;
+      for (const auto& player : snapshot_.players) {
+        if (player.alive) best = std::max(best, player.cards_played);
+      }
+      if (!hint.empty()) hint += "    ";
+      if (best >= MoonCarp::kBreakAt) return hint + "衔月已打断";
+      return hint + "打断衔月 · 单人出牌 " + std::to_string(best) + "/" +
+             std::to_string(MoonCarp::kBreakAt);
+    }
+    if (!hint.empty()) return hint;
   }
   return kDefaultHint;
 }

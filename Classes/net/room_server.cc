@@ -90,6 +90,10 @@ void RoomServer::Place(Greeter::Arrival arrival) {
   options.encounter_ids = encounter_ids_;
   options.encounter_id = encounter_ids_.front();
   options.adventure_seed = adventure_seed_;
+  if (code == save_code_) {
+    options.load = storage_.load;
+    options.save = storage_.save;
+  }
   std::unique_ptr<Room> room(new Room(factory_, options));
   // 每个房间的运行记录前面带上房间号。
   const Logger logger = logger_;
@@ -115,7 +119,7 @@ std::string RoomServer::NewRoomCode() {
     while (code.size() < static_cast<std::size_t>(kRoomCodeLength)) {
       code.insert(code.begin(), '0');
     }
-    if (rooms_.find(code) == rooms_.end()) {
+    if (code != save_code_ && rooms_.find(code) == rooms_.end()) {
       return code;
     }
   }

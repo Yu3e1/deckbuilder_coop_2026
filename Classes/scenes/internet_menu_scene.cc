@@ -266,7 +266,7 @@ void InternetMenuScene::Connect(const std::string& room_code, bool join_only) {
   try {
     // 最多等 3 秒，期间界面不会刷新。提示里不带服务器的地址。
     pending_ = OnlineSession::CreateGuest(
-        TcpChannel::Connect(OnlineServerAddress(), kDefaultPort), room_code,
+        TcpChannel::ConnectWithRetry(OnlineServerAddress(), kDefaultPort), room_code,
         join_only);
   } catch (const NetworkError& /*error*/) {
     ShowError("连不上服务器，请检查网络后再试");

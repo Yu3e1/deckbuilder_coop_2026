@@ -11,6 +11,8 @@
 #include "adventure/coop_adventure.h"
 #include "adventure/run_describe.h"
 #include "net/net_test_support.h"
+#include "net/checkpoint.h"
+#include <chrono>
 #include "net/online_session.h"
 #include "net/room_server.h"
 #include "test_framework.h"
@@ -108,12 +110,13 @@ void FinishPersonal(AdventureRun& run) {
 
 // 服务器上的一个房间，几个人都是连进来的。先到的坐前面。
 struct Expedition {
-  explicit Expedition(int players) {
+  explicit Expedition(int players, const std::string& path = "") {
     auto owned = std::unique_ptr<LoopbackListener>(new LoopbackListener());
     listener = owned.get();
     server.reset(new RoomServer(std::move(owned), CoopFactory(),
                                 {"boss", kAdventureEncounterId}, kRoomSeed));
     server->set_adventure_seed(kAdventureSeed);
+    if (!path.empty()) server->EnableCheckpoints(kCode, CheckpointFile(path));
     server->set_logger(
         [this](const std::string& line) { log_lines.push_back(line); });
     for (int i = 0; i < players; ++i) {
@@ -484,6 +487,30 @@ TEST(Adventure_BattleResultReachesEveryReplica) {
   EXPECT_TRUE(trip.InSync());
 }
 
+TEST(Adventure_BuildPreviewAndChoiceSyncPerSeat) {
+  Expedition trip(2);
+  trip.Start();
+  trip.VoteAll();
+  trip.PlayBattle(true);
+  auto& mine = *trip.guests[1]->adventure_run();
+  const auto original = mine.reward_choices();
+  for (std::size_t choice : {1u, 2u, 0u, 2u}) {
+    EXPECT_TRUE(mine.SelectBuildPath(choice));
+    trip.Pump();
+    const auto& server = trip.adventure()->run(1);
+    EXPECT_EQ(server->build_index(), choice);
+    EXPECT_TRUE(server->reward_choices() == mine.reward_choices());
+    if (choice == 0) EXPECT_TRUE(mine.reward_choices() == original);
+    EXPECT_EQ(trip.adventure()->run(0)->build_index(), 0u);
+    EXPECT_TRUE(trip.InSync());
+  }
+  const auto picked = mine.reward_choices().back();
+  EXPECT_TRUE(mine.ChooseReward(2));
+  trip.Pump();
+  EXPECT_EQ(trip.adventure()->run(1)->state().deck_ids().back(), picked);
+  EXPECT_TRUE(trip.InSync());
+}
+
 TEST(Adventure_PersonalChoicesAreMirroredOnTheServer) {
   Expedition trip(2);
   trip.Start();
@@ -751,3 +778,41 @@ TEST(Adventure_GuestKeepsItsReplicaSafeAfterLeaving) {
   EXPECT_TRUE(trip.host->in_adventure());
   EXPECT_EQ(trip.host->party().members.size(), 1u);
 }
+
+namespace {
+TEST(Expedition_RestartRestoresBothDecksAndLeader) {
+  const std::string path = "moyuan-party-test-" + std::to_string(
+      std::chrono::steady_clock::now().time_since_epoch().count()) + ".sav";
+  std::vector<std::string> expected;
+  {
+    Expedition trip(2, path);
+    trip.Start();
+    EXPECT_TRUE(trip.InSync());
+    if (!trip.adventure()) return;
+    trip.VoteAll();
+    trip.PlayBattle(true);
+    trip.FinishPersonalAll();
+    EXPECT_TRUE(trip.InSync());
+    EXPECT_EQ(trip.adventure()->leader(), 1u);
+    for (auto& guest : trip.guests)
+      expected.push_back(EncodeRunSave(guest->adventure_run()->Save()));
+  }
+  {
+    Expedition wrong(3, path);
+    wrong.Start();
+    EXPECT_TRUE(wrong.adventure() == nullptr);
+  }
+  {
+    Expedition resumed(2, path);
+    resumed.Start();
+    EXPECT_TRUE(resumed.InSync());
+    if (!resumed.adventure()) return;
+    EXPECT_EQ(resumed.adventure()->leader(), 1u);
+    for (std::size_t i = 0; i < 2; ++i)
+      EXPECT_EQ(EncodeRunSave(resumed.guests[i]->adventure_run()->Save()), expected[i]);
+    resumed.VoteAll();
+    EXPECT_TRUE(resumed.InSync());
+  }
+  EXPECT_TRUE(CheckpointFile(path).save({}));
+}
+}  // namespace

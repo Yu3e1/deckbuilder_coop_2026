@@ -35,6 +35,9 @@ std::string EncodeRunSave(const RunSave& save) {
   AppendField(text, "seen_events", save.seen_event_ids);
   AppendField(text, "battles_won",
               static_cast<std::uint32_t>(save.battles_won));
+  if (save.build_index != 0) {
+    AppendField(text, "build", static_cast<std::uint32_t>(save.build_index));
+  }
   return text;
 }
 
@@ -45,6 +48,9 @@ bool DecodeRunSave(const std::string& text, RunSave* save) {
   }
   RunSave loaded;
   int chapter = 0;
+  int build = 0;
+  if (fields.Has("build") && !fields.GetInt("build", 2, &build)) return false;
+  loaded.build_index = static_cast<std::size_t>(build);
   if (!fields.GetNumber("seed", kMaxSeedValue, &loaded.seed) ||
       !fields.GetString("character", &loaded.character_id) ||
       !fields.GetInt("difficulty", kMaxSmallNumber, &loaded.difficulty) ||

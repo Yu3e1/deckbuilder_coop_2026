@@ -58,6 +58,7 @@ struct PlayerSnapshot {
   int energy = 0;
   bool alive = true;
   bool ended_turn = false;  // 本回合是否已点结束
+  int cards_played = 0;  // 本人本回合成功打出的牌数，供续灯与衔月的提示使用。
   bool passed_card = false;  // 本回合是否已经递过牌（每回合一次）
   std::vector<CardSnapshot> hand;
   int draw_pile_size = 0;

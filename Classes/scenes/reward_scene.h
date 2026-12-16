@@ -7,6 +7,8 @@
 
 namespace deckbuilder {
 
+class HoverTips;
+
 // 出现哪几张牌由 AdventureRun 决定，这里只负责显示和把玩家的选择交回去。
 class RewardScene : public cocos2d::Scene {
  public:
@@ -16,6 +18,13 @@ class RewardScene : public cocos2d::Scene {
   RewardScene() = default;
 
   bool InitWithRun(const AdventureRunPtr& run);
+  void update(float delta) override;
+  void Refresh();
+
+  AdventureRunPtr run_;
+  cocos2d::Node* choices_ = nullptr;
+  HoverTips* tips_ = nullptr;
+  int pending_path_ = -1;
 };
 
 }  // namespace deckbuilder

@@ -372,6 +372,18 @@ void RunTopBar::DrawOverlay() {
   title->setPosition(30.0f, 668.0f);
   overlay_layer_->addChild(title);
 
+  std::string summary = run_->build_index() == 0 ? "自由选牌" : "金框标出当前流派";
+  const auto& paths = run_->build_paths();
+  for (std::size_t i = 1; i < paths.size(); ++i) {
+    summary += "      " + paths[i].name() + " " +
+               std::to_string(paths[i].Count(state.deck_ids())) + " 张";
+    if (i == run_->build_index()) summary += "（当前）";
+  }
+  auto* build = MakeLabel(summary, 19.0f, kBodyText);
+  build->setPosition(310.0f, 673.0f);
+  FitLabelWidth(build, 730.0f);
+  overlay_layer_->addChild(build);
+
   cocos2d::ui::Layout* close =
       MakeButton("返回", cocos2d::Size(180.0f, 44.0f), kButtonColor, [this] {
         has_pending_overlay_ = true;
@@ -380,7 +392,11 @@ void RunTopBar::DrawOverlay() {
   close->setPosition(cocos2d::Vec2(1070.0f, 664.0f));
   overlay_layer_->addChild(close);
 
-  DeckPicker* grid = DeckPicker::Create(state.deck_ids(), {}, nullptr);
+  std::vector<bool> matches;
+  for (const auto& id : state.deck_ids()) {
+    matches.push_back(run_->build_path().Matches(id));
+  }
+  DeckPicker* grid = DeckPicker::Create(state.deck_ids(), {}, nullptr, matches);
   grid->setPosition(19.0f, 200.0f);
   overlay_layer_->addChild(grid);
 

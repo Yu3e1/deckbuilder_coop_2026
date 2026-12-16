@@ -141,6 +141,41 @@ bool SameHand(const BattleSnapshot& a, const BattleSnapshot& b) {
 
 // ---- 墨丸 ----
 
+TEST(BuildPath_SaveRestoresPreferenceAndOldSaveUsesFreeChoice) {
+  auto run = NewRun(2027);
+  const auto old = EncodeRunSave(run->Save());
+  EXPECT_FALSE(Mentions(old, "build="));
+  RunSave loaded;
+  EXPECT_TRUE(DecodeRunSave(old, &loaded));
+  EXPECT_EQ(loaded.build_index, 0u);
+  EXPECT_FALSE(DecodeRunSave(old + "build=-1\n", &loaded));
+  EXPECT_FALSE(DecodeRunSave(old + "build=3\n", &loaded));
+  EXPECT_FALSE(DecodeRunSave(old + "build=1\nbuild=2\n", &loaded));
+  Step(*run);
+  Step(*run);
+  EXPECT_TRUE(run->SelectBuildPath(2));
+  EXPECT_TRUE(run->ChooseReward(2));
+  EXPECT_TRUE(DecodeRunSave(EncodeRunSave(run->Save()), &loaded));
+  EXPECT_EQ(loaded.build_index, 2u);
+  auto restored = AdventureRun::Restore(Content(), GenerateCampaign(2027), loaded);
+  EXPECT_TRUE(restored != nullptr);
+  EXPECT_EQ(restored->build_index(), 2u);
+  for (int i = 0; i < 100 && !run->IsOver(); ++i) {
+    EXPECT_EQ(restored->build_index(), 2u);
+    EXPECT_TRUE(restored->phase() == run->phase());
+    EXPECT_TRUE(restored->reward_choices() == run->reward_choices());
+    if (!run->reward_choices().empty()) {
+      EXPECT_TRUE(restored->build_path().Count(restored->reward_choices()) > 0);
+    }
+    Step(*run);
+    Step(*restored);
+  }
+  EXPECT_TRUE(restored->IsOver());
+  loaded.build_index = 3;
+  EXPECT_TRUE(AdventureRun::Restore(Content(), GenerateCampaign(2027), loaded) ==
+              nullptr);
+}
+
 TEST(RunItems_StartWithOneAndCarryAtMostThree) {
   RunState state(Content(), "inkguard");
   EXPECT_TRUE(state.item_ids().empty());
@@ -502,6 +537,23 @@ TEST(Save_BadTextIsRejectedAndLeavesTheOutputAlone) {
   EXPECT_TRUE(rejected(text + "没有等号的一行\n"));
 }
 
+TEST(Save_RebalancedCharactersKeepTheirSavedHpAndMaxHp) {
+  for (const std::string& id : Ids{"blightscribe", "seal_carver"}) {
+    auto fresh = NewRun(38, 0, id);
+    EXPECT_EQ(fresh->state().max_hp(), 72);
+    RunSave save = fresh->Save();
+    save.hp = 37;
+    save.max_hp = id == "blightscribe" ? 70 : 77;  // 旧版蚀师或提高过上限的刻印师。
+    auto restored =
+        AdventureRun::Restore(Content(), GenerateCampaign(save.seed), save);
+    EXPECT_TRUE(restored != nullptr);
+    if (!restored) continue;
+    EXPECT_EQ(restored->state().hp(), 37);
+    EXPECT_EQ(restored->state().max_hp(), save.max_hp);
+    EXPECT_EQ(EncodeRunSave(restored->Save()), EncodeRunSave(save));
+  }
+}
+
 TEST(Save_OnlyOnTheMap) {
   auto run = NewRun(5);
   EXPECT_TRUE(run->CanSave());
@@ -511,7 +563,7 @@ TEST(Save_OnlyOnTheMap) {
 }
 
 TEST(Save_RestoredRunContinuesExactlyLikeTheOriginal) {
-  // 两个角色、几个种子、几种难度，各在不同的地方存一次档；读出来的那一局
+  // 各角色、几个种子、几种难度，各在不同的地方存一次档；读出来的那一局
   // 和原来那一局照同样的做法往下走，每一步的状态都必须一模一样（奖励牌、
   // 遗物、奇遇、墨坊货物都由随机数决定，所以这同时检查了随机数接得上）。
   int compared_steps = 0;

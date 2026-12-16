@@ -52,7 +52,7 @@ constexpr int kEliteGoldSpread = 10;
 constexpr int kBossGold = 80;
 }  // namespace chapters
 
-// 两章的内容表：第一章「蚀墨书阁」，第二章「墨渊」。整个程序共用一份。
+// 三章内容表。整个程序共用一份。
 const std::vector<ChapterDefinition>& ChapterDefinitions();
 
 // 开局自带的遗物，以及冒险里会随机出现的遗物（不含开局自带的和只在

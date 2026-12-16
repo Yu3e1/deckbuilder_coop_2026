@@ -21,6 +21,9 @@ class BattleSetupScene : public cocos2d::Scene {
   void RefreshSelection();
   void StartBattle();
 
+  bool signature_trial_ = false;
+  cocos2d::Label* trial_status_ = nullptr;
+  std::vector<cocos2d::Label*> encounter_relics_;
   std::size_t selected_character_ = 0;
   std::size_t selected_encounter_ = 0;
   // 由场景节点树持有，这里只保存指针用来改颜色。

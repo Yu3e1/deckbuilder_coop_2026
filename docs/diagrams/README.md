@@ -22,7 +22,8 @@ classDiagram
   direction LR
 
   class Combatant {
-    <<abstract>>
+    +OnTeamGlyph(ctx, count)
+    #BlockRetainedAtTurnStart() int
     +hp() int
     +block() int
     +TakeDamage(amount)
@@ -33,23 +34,34 @@ classDiagram
     <<abstract>>
     +StarterDeckIds()
     +RewardPoolIds()
-    +BlockRetainedAtTurnStart(block) int
+    +CheckPlay(card) RejectReason
+    +TakeCardForPlay(index) Card
+    +OnCardPlayed(ctx)
     +BonusAttackDamage(target) int
   }
   class Enemy {
     <<abstract>>
-    +ChooseIntent(ctx) Intent
-    +PerformSpecial(ctx)
+    #ChooseIntent(ctx) Intent
+    #PerformSpecial(ctx)
     +OnDeath(ctx)
   }
   Combatant <|-- PlayerCharacter
   Combatant <|-- Enemy
   PlayerCharacter <|-- Inkguard
   PlayerCharacter <|-- Blightscribe
+  PlayerCharacter <|-- SealCarver
+  PlayerCharacter <|-- LanternKeeper
+  LanternKeeper : +OnCardPlayed(ctx)
+  SealCarver : +OnTeamGlyph(ctx, count)
   Enemy <|-- PaperWraith
   Enemy <|-- MothMatron
   Enemy <|-- AbyssShade
-  note for Enemy "一共 13 个子类，图里只画 3 个"
+  Enemy <|-- MoonCarp
+  MoonCarp : #ChooseIntent(ctx)
+  MoonCarp : #PerformSpecial(ctx)
+  Enemy <|-- SlipMaster
+  SlipMaster : +OnTeamGlyph(ctx, count)
+  note for Enemy "一共 15 个子类，图里只画 5 个"
 
   class Effect {
     <<interface>>
@@ -74,25 +86,24 @@ classDiagram
   class CardLibrary {
     +Get(id) Card
   }
-  Card "1" *-- "1..*" Effect
+  Card "1" *-- "0..*" Effect
   CardLibrary "1" *-- "*" Card
   Deck "1" o-- "*" Card : 只引用牌库里的定义
   PlayerCharacter "1" *-- "1" Deck
 
   class Relic {
-    <<abstract>>
     +OnBattleStart(ctx, owner)
     +OnTurnStart(ctx, owner)
-    +OnCardPlayed(ctx, owner, card, target)
+    +OnCardPlayed(ctx, owner, card, enemy)
     +OnTurnEnd(ctx, owner)
-    +OnEnemyDied(ctx, owner)
+    +OnEnemyDied(ctx, owner, enemy)
     +OnVictory(ctx, owner)
     +OnGlyphCompleted(ctx, owner)
   }
   Relic <|-- OldBookmark
   Relic <|-- BrokenBrush
   Relic <|-- RubbingCopy
-  note for Relic "一共 20 个子类，图里只画 3 个"
+  note for Relic "一共 32 个子类，图里只画 3 个"
   PlayerCharacter "1" *-- "*" Relic
 
   class Glyph {
@@ -123,12 +134,12 @@ classDiagram
   }
   class Battle {
     +Validate(command) RejectReason
-    +Execute(command) RejectReason
+    +Execute(command) CommandResult
     +Snapshot() BattleSnapshot
     +log() BattleLog
   }
   BattleContext <|.. Battle : 私有继承
-  Battle "1" *-- "1..2" PlayerCharacter
+  Battle "1" *-- "1..4" PlayerCharacter
   Battle "1" *-- "1..*" Enemy
   Battle "1" *-- "1" BattleLog
   Battle "1" *-- "0..1" Copybook
@@ -164,7 +175,8 @@ classDiagram
   BattleController <|-- HostBattleController
   BattleController <|-- ClientBattleController
   LocalBattleController "1" *-- "1" Battle
-  HostBattleController "1" *-- "1" Battle
+  HostBattleController ..> Room : 转交命令
+  Room "1" *-- "0..1" Battle
   BattleController ..> BattleObserver : 通知
   BattleObserver <|.. BattleScene
 ```
@@ -249,7 +261,7 @@ classDiagram
 
   class GenerateCampaign {
     <<function>>
-    +GenerateCampaign(seed) 两章地图
+    +GenerateCampaign(seed) 三章地图
   }
   GenerateCampaign ..> AdventureMap : 创建
 ```
@@ -334,6 +346,8 @@ classDiagram
     +Accept() MessageChannel
   }
   MessageChannel <|-- TcpChannel
+  MessageChannel <|-- ResumeChannel
+  ResumeChannel ..> MessageChannel : 断线后更换底层连接
   ChannelListener <|-- TcpListener
   HostSession "1" *-- "1" Greeter
   HostSession "1" *-- "1" Room : 房主是 0 号位
@@ -372,7 +386,7 @@ classDiagram
 
 ## 4. 时序图：单机出一张牌（含成字）
 
-玩家打出「挥毫」（带笔画「撇」），正好是字帖上「人」的最后一笔。
+字帖上的「人」已经写完「撇」。玩家已有护盾，打出「以守为攻」，用「捺」完成这个字。示例假设伤害结算后仍有敌人存活。
 
 ```mermaid
 sequenceDiagram
@@ -380,7 +394,9 @@ sequenceDiagram
   participant 界面 as BattleScene
   participant 控制器 as LocalBattleController
   participant B as Battle
+  participant 角色 as PlayerCharacter
   participant 牌 as Card / Effect
+  participant 单位 as Combatant
   participant 字帖 as Copybook
   participant 字 as Glyph
   participant 遗物 as Relic
@@ -394,16 +410,20 @@ sequenceDiagram
     控制器-->>界面: OnCommandRejected(原因)
     界面-->>玩家: 顶部红色提示，状态不变
   else 合法
-    B->>B: 扣能量，牌离开手牌
+    B->>角色: TakeCardForPlay（取牌、扣能量、计数）
+    B->>B: SelectTarget（选取敌人）
     B->>牌: Card::Play
-    牌->>B: BattleContext::DealDamage（写日志）
+    牌->>B: BattleContext::DealDamage（按护盾值计算伤害）
+    B->>单位: TakeDamage（先扣盾，再扣血）
     B->>B: 牌进弃牌堆
-    B->>字帖: Write(撇)
+    B->>字帖: Write(捺)
     字帖-->>B: kCompleted（写完了最后一笔）
     B->>字帖: TurnPage（翻到下一个字）
     B->>字: Complete
     字->>B: BattleContext::DrawCards（每名玩家抽 1 张）
+    B->>单位: OnTeamGlyph（先存活敌人，再存活角色）
     B->>遗物: OnGlyphCompleted（拓本、朱笔）
+    B->>角色: OnCardPlayed（存活出牌者的角色能力）
     B->>遗物: OnCardPlayed（按获得顺序）
     B->>B: 检查战斗是否结束
     B-->>控制器: kNone
@@ -560,7 +580,7 @@ stateDiagram-v2
   Node --> Event: 奇遇
   Node --> Shop: 墨坊
   Fight --> Defeat: 生命归零
-  Fight --> Relic: 第一章首领
+  Fight --> Relic: 第一、二章首领
   Fight --> Reward: 普通战斗，精英（先随机得一个遗物）
   Fight --> Victory: 最终首领
   Relic --> Reward: 战斗节点

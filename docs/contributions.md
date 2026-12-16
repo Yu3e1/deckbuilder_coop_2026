@@ -39,7 +39,6 @@
 | 资源 | `Resources/`（字体、单位图与许可） | 是 |
 | 构建脚本与 CI | `scripts/`、`.github/` | 是 |
 | 文档 | `README.md`、`CONTRIBUTING.md`、`docs/` | 是 |
-| AI 使用记录 | `docs/ai-logs/` | 是（课程要求） |
 | 引擎 | `cocos2d/` | 否（体积大，按 README 自行下载） |
 | 构建产物与缓存 | `build*/`、`dist/`、`.vs/`、`CMakeCache.txt` 等 | 否 |
 | 版本库元数据 | `.git/` | 否（提交包不含） |
@@ -51,7 +50,3 @@
 - `MoYuan-submit-member2-2026-12-05.zip`：成员二的模块 + 公共文档 + 提交说明 + 文件清单 + 校验脚本。
 
 两份包的并集（去掉公共文档的重复）就是完整工程。需要能直接编译运行的整包时，把两份合并即可，或另行生成。
-
-## 5. 说明
-
-实现过程中使用了 AI 辅助，具体范围、对应的提交与模块见 [`docs/ai-logs/README.md`](ai-logs/README.md)。本表只划分负责范围，不改变各模块里 AI 生成代码的登记。

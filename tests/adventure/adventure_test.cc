@@ -371,16 +371,16 @@ TEST(RunState_StartsWithStarterDeckAndFullHp) {
 }
 
 TEST(RunState_HpStaysBetweenZeroAndMax) {
-  RunState state(Content(), Blightscribe::kId);  // 生命 70
+  RunState state(Content(), Blightscribe::kId);
   state.set_hp(40);
   EXPECT_EQ(state.Heal(10), 10);
   EXPECT_EQ(state.hp(), 50);
-  EXPECT_EQ(state.Heal(100), 20);  // 只回到上限
-  EXPECT_EQ(state.hp(), 70);
+  EXPECT_EQ(state.Heal(100), Blightscribe::kMaxHp - 50);  // 只回到上限
+  EXPECT_EQ(state.hp(), Blightscribe::kMaxHp);
   EXPECT_EQ(state.Heal(-5), 0);
-  EXPECT_EQ(state.hp(), 70);
+  EXPECT_EQ(state.hp(), Blightscribe::kMaxHp);
   state.set_hp(999);
-  EXPECT_EQ(state.hp(), 70);
+  EXPECT_EQ(state.hp(), Blightscribe::kMaxHp);
   state.set_hp(-3);
   EXPECT_EQ(state.hp(), 0);
   EXPECT_FALSE(state.IsAlive());
@@ -646,7 +646,7 @@ TEST(Run_RestDoesNotHealAboveMax) {
   WinNode(run, ch1::kEntrance, 60);
   run.SkipReward();
   RestAt(run, ch1::kRest);
-  EXPECT_EQ(run.state().hp(), Blightscribe::kMaxHp);  // 60 + 21 超过 70
+  EXPECT_EQ(run.state().hp(), Blightscribe::kMaxHp);  // 60 + 21 超过 72
 
   AdventureRun full(Content(), ChapterOne(), Blightscribe::kId, 1);
   WinNode(full, ch1::kEntrance, Blightscribe::kMaxHp);
@@ -859,7 +859,7 @@ TEST(Run_SameSeedGivesSameRewardsAndSameBattles) {
 TEST(Run_RewardsVaryWithSeedAndCoverTheWholePool) {
   for (const std::string& character_id : Content().character_ids()) {
     const Ids pool = Content().RewardPoolFor(character_id);
-    EXPECT_EQ(pool.size(), 25u);  // 14 张专属牌 + 11 张通用牌
+    EXPECT_EQ(pool.size(), 28u);  // 17 张角色奖励牌 + 11 张通用牌
     std::set<std::string> seen_cards;
     std::set<Ids> seen_offers;
     for (std::uint32_t seed = 1; seed <= 400; ++seed) {

@@ -326,3 +326,40 @@ TEST(Tcp_LocalAddressesNeverIncludeLoopback) {
 }
 
 }  // namespace
+
+namespace {
+TEST(Tcp_ResumeAfterPhysicalSocketLoss) {
+  auto listener = new TcpListener(0);
+  const auto port = listener->port();
+  Greeter gate(std::unique_ptr<ChannelListener>(listener), 8);
+  auto first = TcpChannel::Connect("127.0.0.1", port);
+  auto* wire = first.get();
+  ResumeChannel client(std::move(first), [port]() {
+    return TcpChannel::Connect("127.0.0.1", port);
+  });
+  client.Send(Message::Hello("0234"));
+  std::unique_ptr<MessageChannel> server;
+  bool joined = false;
+  EXPECT_TRUE(PumpUntil([&] {
+    auto incoming = gate.Poll();
+    if (!incoming.empty()) {
+      server = std::move(incoming.front().channel);
+      server->Send(Message::Welcome(1, true, "0234"));
+    }
+    for (auto& m : client.Receive()) joined = m.type == MessageType::kWelcome;
+  }, [&] { return joined; }));
+  if (!joined) return;
+  wire->Close();
+  client.Send(Message::SelectCharacter("seal_carver"));
+  bool received = false, replied = false;
+  EXPECT_TRUE(PumpUntil([&] {
+    EXPECT_TRUE(gate.Poll().empty());
+    for (auto& m : server->Receive()) {
+      EXPECT_FALSE(received);
+      received = m.character_id == "seal_carver";
+      server->Send(Message::AdventureEnter("c3"));
+    }
+    for (auto& m : client.Receive()) replied = m.node_id == "c3";
+  }, [&] { return received && replied; }));
+}
+}  // namespace

@@ -776,6 +776,7 @@ TEST(Relic_GlyphRelicsAreInTheAdventurePool) {
 
 TEST(Cards_EveryRealCardCarriesAStroke) {
   std::map<Stroke, int> kinds;
+  std::set<std::string> counted;
   for (const std::string& character_id : Content().character_ids()) {
     const auto character = Content().CreateCharacter(character_id);
     Ids ids = character->StarterDeckIds();
@@ -788,7 +789,7 @@ TEST(Cards_EveryRealCardCarriesAStroke) {
       // 精修不改笔画。
       EXPECT_TRUE(Content().cards().Get(card.upgrade_id()).stroke() ==
                   card.stroke());
-      ++kinds[card.stroke()];
+      if (counted.insert(id).second) ++kinds[card.stroke()];
     }
   }
   for (const std::string& id : NeutralRewardCardIds()) {
@@ -805,14 +806,14 @@ TEST(Cards_EveryRealCardCarriesAStroke) {
   // 废牌没有笔画。
   EXPECT_TRUE(Content().cards().Get(kBlotPageId).stroke() == Stroke::kNone);
   EXPECT_TRUE(Content().cards().Get(kInkStainId).stroke() == Stroke::kNone);
-  // 46 种带笔画的牌，五种笔画都有，分布大致均匀。
+  // 71 种带笔画的牌，五种笔画都有，分布大致均匀。
   int total = 0;
   for (const Stroke stroke : {kHeng, kShu, kPie, kNa, kDian}) {
-    EXPECT_TRUE(kinds[stroke] >= 7);
-    EXPECT_TRUE(kinds[stroke] <= 12);
+    EXPECT_TRUE(kinds[stroke] >= 14);
+    EXPECT_TRUE(kinds[stroke] <= 15);
     total += kinds[stroke];
   }
-  EXPECT_EQ(total, 46);
+  EXPECT_EQ(total, 71);
 }
 
 TEST(Cards_StarterDecksHaveFourStrokesAndNoShu) {
@@ -832,4 +833,67 @@ TEST(Cards_StarterDecksHaveFourStrokesAndNoShu) {
   }
 }
 
+}  // namespace
+
+namespace {
+TEST(Signature_TeammateCompletesTwoGlyphsAndTriggersThreeRelics) {
+  auto carver = Content().CreateCharacter("seal_carver");
+  carver->SetDeck(Content().cards().Resolve(Ids(10, "needle")));
+  carver->AddRelic(Content().CreateRelic(WhiteJadeSeal::kId));
+  carver->AddRelic(Content().CreateRelic(RedSealPaste::kId));
+  carver->AddRelic(Content().CreateRelic(SealCase::kId));
+  auto battle = CoopGlyphBattle(Writer({"pie", "na", "pie", "na"}),
+                                std::move(carver), {&Ren()});
+  for (int i = 1; i <= 2; ++i) {
+    Play(*battle, "pie");
+    Play(*battle, "na");
+    const auto state = battle->Snapshot();
+    EXPECT_EQ(state.players[1].energy, 4);
+    EXPECT_EQ(state.enemies[0].hp, i == 1 ? 55 : 47);
+  }
+  EXPECT_EQ(CountEvents(*battle, EventType::kRelicTriggered), 3);
+  EndTurn(*battle, 0);
+  EndTurn(*battle, 1);
+  EXPECT_EQ(battle->Snapshot().players[1].hand.size(), 6u);
+}
+
+TEST(SealCarver_GainsBlockOnEveryGlyphAndDrawsOnTheSecond) {
+  auto carver = Content().CreateCharacter("seal_carver");
+  carver->SetDeck(Content().cards().Resolve(Ids(7, "needle")));
+  auto battle = CoopGlyphBattle(Writer({"pie", "na", "pie", "na"}),
+                                std::move(carver), {&Ren()});
+  EXPECT_EQ(battle->Snapshot().players[1].max_hp, 72);
+  for (int i = 1; i <= 2; ++i) {
+    EXPECT_EQ(Play(*battle, "pie"), RejectReason::kNone);
+    EXPECT_EQ(Play(*battle, "na"), RejectReason::kNone);
+    const auto state = battle->Snapshot();
+    EXPECT_EQ(state.copybook.completed_count, i);
+    EXPECT_EQ(state.players[0].block, 0);
+    EXPECT_EQ(state.players[1].block, 4 * i);
+    EXPECT_EQ(state.players[1].hand.size(), i == 1 ? 5u : 6u);
+  }
+}
+
+TEST(SealCarver_TeammateBreaksSealAndAwardsBlock) {
+  auto battle = Content().CreateBattle({PlayerSetup{"inkguard", Ids(10, "trace_copy+"), {}},
+                                        PlayerSetup{"seal_carver", {}, {}}},
+                                       {"slip_master"}, 38);
+  battle->Start();
+  for (int i = 0; i < 6 && battle->Snapshot().copybook.completed_count == 0; ++i)
+    battle->Execute(Command::PlayCard(0, 0));
+  EXPECT_EQ(battle->Snapshot().copybook.completed_count, 1);
+  EXPECT_EQ(battle->Snapshot().players[1].block, 4);
+  battle->Execute(Command::EndTurn(0));
+  battle->Execute(Command::EndTurn(1));
+  EXPECT_EQ(battle->Snapshot().enemies[0].strength, 0);
+}
+
+TEST(SlipMaster_UnbrokenSealGrantsBlockAndStrength) {
+  auto battle = Content().CreateBattle({PlayerSetup{"seal_carver", {}, {}}},
+                                       {"slip_master"}, 38);
+  battle->Start();
+  battle->Execute(Command::EndTurn(0));
+  EXPECT_EQ(battle->Snapshot().enemies[0].strength, 2);
+  EXPECT_EQ(battle->Snapshot().enemies[0].block, 18);
+}
 }  // namespace

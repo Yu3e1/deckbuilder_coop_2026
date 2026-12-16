@@ -79,7 +79,7 @@ bool AdventureResultScene::InitWithRun(const AdventureRunPtr& run,
   }
 
   auto* subtitle =
-      MakeLabel(victory ? "渊影散去，墨渊重归平静。两章全部通关"
+      MakeLabel(victory ? "断简重编，天阁重归平静。三章全部通关"
                         : run->last_message(),
                 24.0f);
   subtitle->setAnchorPoint(cocos2d::Vec2::ANCHOR_MIDDLE);

@@ -14,6 +14,7 @@ inline std::string DescribeRun(const deckbuilder::AdventureRun& run) {
   using deckbuilder::ShopItem;
   std::string text = std::to_string(static_cast<int>(run.phase())) + "|" +
                      std::to_string(run.chapter_index()) + "|" +
+                     std::to_string(run.build_index()) + "|" +
                      std::to_string(run.state().hp()) + "/" +
                      std::to_string(run.state().max_hp()) + "|" +
                      std::to_string(run.state().gold()) + "|";

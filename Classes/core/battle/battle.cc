@@ -1,6 +1,5 @@
 #include "core/battle/battle.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
@@ -52,7 +51,7 @@ void Battle::EnableCopybook(std::vector<const Glyph*> glyphs) {
   if (phase_ != BattlePhase::kNotStarted) {
     throw std::logic_error("Battle: EnableCopybook() after Start()");
   }
-  copybook_.reset(new Copybook(std::move(glyphs), copybook_seed_));
+  copybook_ = std::make_unique<Copybook>(std::move(glyphs), copybook_seed_);
 }
 
 // 把意图写成一行文字，用于日志，例如「撕咬（攻击 6，目标 砚卫）」。
@@ -145,218 +144,8 @@ void Battle::Start() {
   BeginPlayerPhase();
 }
 
-RejectReason Battle::Validate(const Command& command) const {
-  // 校验顺序固定：战斗是否结束 → 回合 → 牌的归属 → 能否打出 → 能量 → 目标。
-  if (IsOver()) {
-    return RejectReason::kBattleOver;
-  }
-  if (phase_ != BattlePhase::kPlayerTurn || command.player < 0 ||
-      static_cast<std::size_t>(command.player) >= players_.size()) {
-    return RejectReason::kNotYourTurn;
-  }
-  const std::size_t player_index = static_cast<std::size_t>(command.player);
-  const PlayerCharacter& player = *players_[player_index];
-  if (!player.IsAlive() || ended_turn_[player_index]) {
-    return RejectReason::kNotYourTurn;
-  }
-  if (command.type == CommandType::kEndTurn) {
-    return RejectReason::kNone;
-  }
-  if (command.type == CommandType::kUseItem) {
-    const std::vector<const Card*>& items = player.items();
-    if (command.hand_index < 0 ||
-        static_cast<std::size_t>(command.hand_index) >= items.size()) {
-      return RejectReason::kNoSuchItem;
-    }
-    const Card& item = *items[static_cast<std::size_t>(command.hand_index)];
-    if (item.target_type() == TargetType::kSingleEnemy &&
-        !IsAliveEnemyIndex(command.target_index)) {
-      return RejectReason::kInvalidTarget;
-    }
-    if (item.target_type() == TargetType::kAlly &&
-        ResolveTeammate(player_index, command.target_index) == kBadTeammate) {
-      return RejectReason::kInvalidTarget;
-    }
-    return RejectReason::kNone;
-  }
-
-  const std::vector<const Card*>& hand = player.deck().hand();
-  if (command.hand_index < 0 ||
-      static_cast<std::size_t>(command.hand_index) >= hand.size()) {
-    return RejectReason::kCardNotInHand;
-  }
-  if (command.type == CommandType::kPassCard) {
-    // 递牌：有没有队友、指定得对不对 → 本回合递过没有 → 队友结束回合没有
-    // → 队友手牌满没满。
-    const int teammate = ResolveTeammate(player_index, command.target_index);
-    if (teammate == kBadTeammate) {
-      return RejectReason::kInvalidTarget;
-    }
-    if (teammate < 0) {
-      return RejectReason::kNoTeammate;
-    }
-    const std::size_t teammate_index = static_cast<std::size_t>(teammate);
-    if (passed_card_[player_index]) {
-      return RejectReason::kAlreadyPassed;
-    }
-    if (ended_turn_[teammate_index]) {
-      return RejectReason::kTeammateTurnEnded;
-    }
-    if (players_[teammate_index]->deck().hand().size() >= Deck::kMaxHandSize) {
-      return RejectReason::kTeammateHandFull;
-    }
-    return RejectReason::kNone;
-  }
-  const Card& card = *hand[static_cast<std::size_t>(command.hand_index)];
-  if (card.traits().unplayable) {
-    return RejectReason::kUnplayable;
-  }
-  if (card.cost() > player.energy()) {
-    return RejectReason::kNotEnoughEnergy;
-  }
-  if (card.target_type() == TargetType::kSingleEnemy &&
-      !IsAliveEnemyIndex(command.target_index)) {
-    return RejectReason::kInvalidTarget;
-  }
-  // 给队友的牌：可以不指定；指定了就必须是一名存活的队友。
-  if (card.target_type() == TargetType::kAlly &&
-      ResolveTeammate(player_index, command.target_index) == kBadTeammate) {
-    return RejectReason::kInvalidTarget;
-  }
-  return RejectReason::kNone;
-}
-
-bool Battle::IsAliveEnemyIndex(int index) const {
-  return index >= 0 && static_cast<std::size_t>(index) < enemies_.size() &&
-         enemies_[static_cast<std::size_t>(index)]->IsAlive();
-}
-
-CommandResult Battle::Execute(const Command& command) {
-  CommandResult result;
-  result.reason = Validate(command);
-  if (!result.ok()) {
-    return result;  // 被拒绝：到这里为止没有修改任何状态。
-  }
-  switch (command.type) {
-    case CommandType::kPlayCard:
-      PlayCard(command);
-      break;
-    case CommandType::kPassCard:
-      PassCard(command);
-      break;
-    case CommandType::kUseItem:
-      UseItem(command);
-      break;
-    case CommandType::kEndTurn:
-      EndTurn(command.player);
-      break;
-  }
-  return result;
-}
-
 bool Battle::IsOver() const {
   return phase_ == BattlePhase::kVictory || phase_ == BattlePhase::kDefeat;
-}
-
-void Battle::PlayCard(const Command& command) {
-  PlayerCharacter& player = *players_[static_cast<std::size_t>(command.player)];
-  const std::size_t hand_index = static_cast<std::size_t>(command.hand_index);
-  const Card* card = player.deck().hand()[hand_index];
-
-  // 根据牌的目标类型确定效果的 target。
-  Enemy* enemy_target = nullptr;
-  Combatant* target = nullptr;
-  std::string target_name;
-  switch (card->target_type()) {
-    case TargetType::kSingleEnemy:
-      enemy_target =
-          enemies_[static_cast<std::size_t>(command.target_index)].get();
-      target = enemy_target;
-      target_name = target->name();
-      break;
-    case TargetType::kSelf:
-      target = &player;
-      break;
-    case TargetType::kAlly: {
-      // 指定了队友就用指定的，没指定就挑生命最少的；没有队友时是自己。
-      const int teammate = ResolveTeammate(
-          static_cast<std::size_t>(command.player), command.target_index);
-      PlayerCharacter* ally =
-          teammate >= 0 ? players_[static_cast<std::size_t>(teammate)].get()
-                        : &player;
-      target = ally;
-      if (ally != &player) {
-        target_name = ally->name();
-      }
-      // 这张牌结算期间，效果和遗物问「队友是谁」得到的都是这一名。
-      ally_chooser_ = &player;
-      chosen_ally_ = ally;
-      break;
-    }
-    case TargetType::kNone:
-    case TargetType::kAllEnemies:
-      break;
-  }
-
-  player.SpendEnergy(card->cost());
-  player.deck().TakeFromHand(hand_index);
-  player.IncrementCardsPlayed();
-  log_.Add(EventType::kCardPlayed, player.name(), target_name, card->cost(),
-           card->name());
-
-  // 先结算卡牌自身效果，再按获得顺序触发「出牌」类遗物。
-  card->Play(*this, player, target);
-  if (card->traits().exhaust) {
-    player.deck().AddToExhaust(card);
-    log_.Add(EventType::kCardExhausted, player.name(), "", 0, card->name());
-  } else {
-    player.deck().AddToDiscard(card);
-  }
-  // 成字：牌的效果结算完之后、遗物触发之前，按这张牌的笔画写一笔。
-  WriteStroke(player, card->stroke(), false);
-  // 牌的代价（失去生命）可能让出牌者自己倒下，这时不再触发他的遗物。
-  if (player.IsAlive()) {
-    for (const auto& relic : player.relics()) {
-      relic->OnCardPlayed(*this, player, *card, enemy_target);
-    }
-  }
-  ally_chooser_ = nullptr;
-  chosen_ally_ = nullptr;
-  if (CheckBattleEnd()) {
-    return;
-  }
-  // 联机时出牌者倒下，而队友都已经结束回合：轮到敌人行动。
-  if (!player.IsAlive() && AllPlayersEnded()) {
-    RunEnemyPhase();
-  }
-}
-
-int Battle::DefaultTeammateIndex(std::size_t player_index) const {
-  int best = -1;
-  for (std::size_t i = 0; i < players_.size(); ++i) {
-    if (i == player_index || !players_[i]->IsAlive()) {
-      continue;
-    }
-    // 用严格小于：生命相同时保留编号小的。
-    if (best < 0 ||
-        players_[i]->hp() < players_[static_cast<std::size_t>(best)]->hp()) {
-      best = static_cast<int>(i);
-    }
-  }
-  return best;
-}
-
-int Battle::ResolveTeammate(std::size_t player_index, int target_index) const {
-  if (target_index == kNoTarget) {
-    return DefaultTeammateIndex(player_index);
-  }
-  if (target_index < 0 ||
-      static_cast<std::size_t>(target_index) >= players_.size() ||
-      static_cast<std::size_t>(target_index) == player_index ||
-      !players_[static_cast<std::size_t>(target_index)]->IsAlive()) {
-    return kBadTeammate;
-  }
-  return target_index;
 }
 
 void Battle::Forfeit(PlayerIndex player_index) {
@@ -378,62 +167,6 @@ void Battle::Forfeit(PlayerIndex player_index) {
   if (phase_ == BattlePhase::kPlayerTurn && AllPlayersEnded()) {
     RunEnemyPhase();
   }
-}
-
-void Battle::PassCard(const Command& command) {
-  const std::size_t index = static_cast<std::size_t>(command.player);
-  PlayerCharacter& player = *players_[index];
-  // Validate 已经确认这名队友存在、还活着。
-  PlayerCharacter& teammate = *players_[static_cast<std::size_t>(
-      ResolveTeammate(index, command.target_index))];
-  const Card* card =
-      player.deck().TakeFromHand(static_cast<std::size_t>(command.hand_index));
-  // Validate 已经确认队友的手牌没满，这里一定放得进去。
-  teammate.deck().AddToHand(card);
-  passed_card_[index] = true;
-  log_.Add(EventType::kCardPassed, player.name(), teammate.name(), 0,
-           card->name());
-}
-
-void Battle::UseItem(const Command& command) {
-  PlayerCharacter& player = *players_[static_cast<std::size_t>(command.player)];
-  const Card* item =
-      player.TakeItem(static_cast<std::size_t>(command.hand_index));
-
-  Combatant* target = nullptr;
-  std::string target_name;
-  switch (item->target_type()) {
-    case TargetType::kSingleEnemy:
-      target = enemies_[static_cast<std::size_t>(command.target_index)].get();
-      target_name = target->name();
-      break;
-    case TargetType::kSelf:
-      target = &player;
-      break;
-    case TargetType::kAlly: {
-      const int teammate = ResolveTeammate(
-          static_cast<std::size_t>(command.player), command.target_index);
-      PlayerCharacter* ally =
-          teammate >= 0 ? players_[static_cast<std::size_t>(teammate)].get()
-                        : &player;
-      target = ally;
-      if (ally != &player) {
-        target_name = ally->name();
-      }
-      ally_chooser_ = &player;
-      chosen_ally_ = ally;
-      break;
-    }
-    case TargetType::kNone:
-    case TargetType::kAllEnemies:
-      break;
-  }
-  log_.Add(EventType::kItemUsed, player.name(), target_name, 0, item->name());
-  // 墨丸不是牌：只结算它自己的效果，出牌数、笔画和「出牌」类遗物都不动。
-  item->Play(*this, player, target);
-  ally_chooser_ = nullptr;
-  chosen_ally_ = nullptr;
-  CheckBattleEnd();
 }
 
 // ---- 成字 ----
@@ -485,6 +218,18 @@ void Battle::WriteStroke(PlayerCharacter& writer, Stroke stroke,
   // 先翻页再结算：字帖始终指着「接下来要写的字」。
   copybook_->TurnPage(AvailableStrokes());
   glyph.Complete(*this, writer);
+  // 先敌人，再玩家，最后遗物。具体奖励或破印规则由子类决定。
+  const int count = copybook_->completed_count();
+  for (const auto& enemy : enemies_) {
+    if (enemy->IsAlive()) {
+      enemy->OnTeamGlyph(*this, count);
+    }
+  }
+  for (const auto& player : players_) {
+    if (player->IsAlive()) {
+      player->OnTeamGlyph(*this, count);
+    }
+  }
   // 遗物的「写完一个字」钩子：按玩家编号，每人按获得顺序。
   for (const auto& player : players_) {
     if (!player->IsAlive()) {
@@ -547,8 +292,7 @@ void Battle::BeginPlayerPhase() {
     if (!player.IsAlive()) {
       continue;  // 被中毒毒死。
     }
-    player.RefillEnergy();
-    player.ResetCardsPlayed();
+    player.ResetTurnResources();
     // 上回合的牌留下的「下回合多 1 点能量」「下回合多抽牌」在这里兑现。
     // 这两种状态是内部记账用的，兑现时只写获得能量和抽牌的日志。
     GainEnergy(player,
@@ -606,9 +350,10 @@ void Battle::StartOfTurnUpkeep(Combatant& unit) {
   const int poison = unit.GetStatus(StatusType::kPoison);
   if (poison > 0) {
     const int lost = unit.LoseHp(poison);
-    unit.RemoveStatus(StatusType::kPoison, 1);
     log_.Add(EventType::kPoisonTick, "", unit.name(), lost, "");
+    // 最后一层毒造成击杀时，药囊也应看见中毒状态。
     HandleDeath(unit);
+    unit.RemoveStatus(StatusType::kPoison, 1);
     if (!unit.IsAlive()) {
       return;
     }
@@ -724,6 +469,14 @@ void Battle::GainBlock(Combatant& target, int amount) {
 void Battle::ApplyPoison(Combatant& source, Combatant& target, int stacks) {
   if (!target.IsAlive() || stacks <= 0) {
     return;
+  }
+  // 仅施毒者的遗物参与本次加成。群体施毒按目标逐个结算。
+  for (const auto& player : players_) {
+    if (player.get() != &source) continue;
+    for (const auto& relic : player->relics()) {
+      stacks += relic->BonusPoison(*this, *player);
+    }
+    break;
   }
   target.AddStatus(StatusType::kPoison, stacks);
   log_.Add(EventType::kPoisonApplied, source.name(), target.name(), stacks, "");
@@ -918,118 +671,6 @@ Enemy* Battle::RandomAliveEnemy() {
   }
   std::uniform_int_distribution<std::size_t> pick(0, alive.size() - 1);
   return alive[pick(rng_)];
-}
-
-BattleSnapshot Battle::Snapshot() const {
-  BattleSnapshot snapshot;
-  snapshot.phase = phase_;
-  snapshot.turn_number = turn_number_;
-  snapshot.last_event_sequence = log_.last_sequence();
-
-  for (std::size_t i = 0; i < players_.size(); ++i) {
-    const PlayerCharacter& player = *players_[i];
-    PlayerSnapshot data;
-    data.character_id = player.id();
-    data.name = player.name();
-    data.hp = player.hp();
-    data.max_hp = player.max_hp();
-    data.block = player.block();
-    data.poison = player.GetStatus(StatusType::kPoison);
-    data.strength = player.GetStatus(StatusType::kStrength);
-    data.daze = player.GetStatus(StatusType::kDaze);
-    data.fracture = player.GetStatus(StatusType::kFracture);
-    data.energy = player.energy();
-    data.alive = player.IsAlive();
-    data.ended_turn = ended_turn_[i];
-    data.passed_card = passed_card_[i];
-    for (const Card* card : player.deck().hand()) {
-      CardSnapshot card_data;
-      card_data.id = card->id();
-      card_data.name = card->name();
-      card_data.description = card->Description();
-      card_data.cost = card->cost();
-      card_data.type = card->type();
-      card_data.target_type = card->target_type();
-      card_data.rarity = card->rarity();
-      card_data.upgraded = card->IsUpgraded();
-      card_data.playable = !card->traits().unplayable;
-      card_data.stroke = card->stroke();
-      data.hand.push_back(std::move(card_data));
-    }
-    data.draw_pile_size = static_cast<int>(player.deck().draw_pile_size());
-    data.discard_pile_size =
-        static_cast<int>(player.deck().discard_pile_size());
-    data.exhaust_pile_size =
-        static_cast<int>(player.deck().exhaust_pile_size());
-    for (const Card* card : player.deck().draw_pile()) {
-      data.draw_pile_ids.push_back(card->id());
-    }
-    // 抽牌堆只让玩家知道里面有什么，不让看顺序。
-    std::sort(data.draw_pile_ids.begin(), data.draw_pile_ids.end());
-    for (const Card* card : player.deck().discard_pile()) {
-      data.discard_pile_ids.push_back(card->id());
-    }
-    for (const Card* card : player.deck().exhaust_pile()) {
-      data.exhaust_pile_ids.push_back(card->id());
-    }
-    for (const Card* item : player.items()) {
-      ItemSnapshot item_data;
-      item_data.id = item->id();
-      item_data.name = item->name();
-      item_data.description = item->Description();
-      item_data.target_type = item->target_type();
-      data.items.push_back(std::move(item_data));
-    }
-    for (const auto& relic : player.relics()) {
-      RelicSnapshot relic_data;
-      relic_data.id = relic->id();
-      relic_data.name = relic->name();
-      relic_data.description = relic->description();
-      data.relics.push_back(std::move(relic_data));
-    }
-    snapshot.players.push_back(std::move(data));
-  }
-
-  for (const auto& enemy : enemies_) {
-    EnemySnapshot data;
-    data.id = enemy->id();
-    data.name = enemy->name();
-    data.hp = enemy->hp();
-    data.max_hp = enemy->max_hp();
-    data.block = enemy->block();
-    data.poison = enemy->GetStatus(StatusType::kPoison);
-    data.strength = enemy->GetStatus(StatusType::kStrength);
-    data.daze = enemy->GetStatus(StatusType::kDaze);
-    data.fracture = enemy->GetStatus(StatusType::kFracture);
-    data.alive = enemy->IsAlive();
-    data.intent = enemy->intent();
-    data.intent.damage = PreviewIntentDamage(*enemy);
-    snapshot.enemies.push_back(std::move(data));
-  }
-
-  if (copybook_ != nullptr && copybook_->current() != nullptr) {
-    snapshot.copybook.active = true;
-    snapshot.copybook.current = DescribeGlyph(copybook_->current());
-    snapshot.copybook.progress = copybook_->progress();
-    snapshot.copybook.next = DescribeGlyph(copybook_->next());
-    snapshot.copybook.completed_count = copybook_->completed_count();
-  }
-  return snapshot;
-}
-
-GlyphSnapshot Battle::DescribeGlyph(const Glyph* glyph) const {
-  GlyphSnapshot data;
-  if (glyph == nullptr) {
-    return data;
-  }
-  data.name = glyph->name();
-  data.strokes = glyph->strokes();
-  data.effect = glyph->Description();
-  // 多人时说明这个字的好处每个人都有。
-  if (players_.size() > 1 && glyph->scope() == GlyphScope::kEachPlayer) {
-    data.effect = (players_.size() == 2 ? "两人各自" : "每人各自") + data.effect;
-  }
-  return data;
 }
 
 }  // namespace deckbuilder

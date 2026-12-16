@@ -63,3 +63,6 @@ proj.android/local.properties
 # ---- 本地存档 / 日志 ----
 *.log
 /saves/
+
+# 独立服务器的队伍进度
+moyuan-party-*.sav*

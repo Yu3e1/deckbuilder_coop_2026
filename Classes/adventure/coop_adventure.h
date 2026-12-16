@@ -89,6 +89,9 @@ class CoopAdventure {
 
   // 在场的人是不是都停在地图上（各自的事都办完了）。
   bool EveryoneOnMap() const;
+  // 全队回到地图后才能建立检查点。读档需要相同的角色和座位顺序。
+  static std::unique_ptr<CoopAdventure> Restore(
+      const GameContent& content, const std::vector<RunSave>& saves);
   // 第 member 个人投票走 node_id。他不在场、不在地图上，或者这个节点
   // 现在走不到时返回 false。可以改票：再投一次就换成新的。
   bool Vote(std::size_t member, const std::string& node_id);

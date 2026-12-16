@@ -24,9 +24,9 @@ class BattleObserver {
 
 // 战斗界面只认识这个抽象类，不知道自己是在单机还是联机（多态）：
 //   LocalBattleController  单机：直接持有 Battle，Submit 立即执行；
-//   HostBattleController   联机房主：持有
-//   Battle，同时处理客机发来的命令并广播； ClientBattleController
-//   联机客机：没有 Battle，Submit 把命令发给主机，
+//   HostBattleController   房主把命令交给本机的 Room。Room 持有 Battle，
+//                          统一处理所有玩家的命令并广播结果。
+//   ClientBattleController 客机只保存快照。Submit 把命令发给主机，
 //                          收到主机的事件和快照后再通知界面。
 // 增加一种新的对战方式（例如回放）只需要再写一个子类，界面不用改。
 class BattleController {

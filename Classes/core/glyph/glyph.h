@@ -31,7 +31,7 @@ class Glyph {
   // std::invalid_argument。效果必须是不需要指定敌人的那几种（群体效果
   // 或者作用在自己身上的效果）。
   Glyph(std::string id, std::string name, std::vector<Stroke> strokes,
-        GlyphScope scope, std::vector<std::unique_ptr<Effect>> effects);
+        GlyphScope scope, EffectList effects);
 
   const std::string& id() const { return id_; }
   // 这个字本身，例如「永」。
@@ -53,7 +53,7 @@ class Glyph {
   std::string name_;
   std::vector<Stroke> strokes_;
   GlyphScope scope_;
-  std::vector<std::unique_ptr<Effect>> effects_;
+  EffectList effects_;
 };
 
 // 全部的字（docs/design.md 1.6）。整个程序共用一份。

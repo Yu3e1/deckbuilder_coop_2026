@@ -10,7 +10,7 @@
 namespace deckbuilder {
 
 const char kAdventureEncounterId[] = "adventure";
-const char kAdventureEncounterName[] = "冒险：两章卷轴";
+const char kAdventureEncounterName[] = "冒险：三章卷轴";
 
 namespace {
 
@@ -210,11 +210,7 @@ std::unique_ptr<Battle> CoopAdventure::CreateBattle(
   // 节点、难度对每个人都一样，看第一个人的就行。
   const AdventureRun& first = *members_.front().run;
   const MapNode* node = first.current_node();
-  BattleTuning tuning;
-  tuning.enemy_hp_percent = first.rules().enemy_hp_percent;
-  if (node->type() == NodeType::kElite || node->type() == NodeType::kBoss) {
-    tuning.enemy_strength = first.rules().elite_strength;
-  }
+  const BattleTuning tuning = first.CurrentBattleTuning();
   const std::uint32_t battle_seed = battle_rng_();
   battle_running_ = true;
   // 敌人按人数加码是 GameContent::CreateBattle 里做的，和练习战一样。
@@ -285,6 +281,34 @@ PartyState CoopAdventure::View() const {
     view.vote = member.vote;
     party.members.push_back(std::move(view));
   }
+  return party;
+}
+
+std::unique_ptr<CoopAdventure> CoopAdventure::Restore(
+    const GameContent& content, const std::vector<RunSave>& saves) {
+  if (saves.size() < 2 || saves.size() > kMaxPlayers) return nullptr;
+  const RunSave& first = saves.front();
+  std::vector<std::string> ids;
+  for (std::size_t i = 0; i < saves.size(); ++i) {
+    const auto& save = saves[i];
+    if (save.seed != MemberSeed(first.seed, i) ||
+        save.difficulty != first.difficulty ||
+        save.chapter_index != first.chapter_index || save.path != first.path ||
+        save.battles_won != first.battles_won || save.battles_won < 0 ||
+        save.battles_won > static_cast<int>(ChapterDefinitions().size()) * chapters::kFloors ||
+        save.rng_draws > 1000000) return nullptr;
+    ids.push_back(save.character_id);
+  }
+  std::unique_ptr<CoopAdventure> party(
+      new CoopAdventure(content, ids, first.seed, first.difficulty));
+  for (std::size_t i = 0; i < saves.size(); ++i) {
+    auto run = AdventureRun::Restore(content, GenerateCampaign(first.seed), saves[i]);
+    if (!run) return nullptr;
+    party->members_[i].run = std::move(run);
+  }
+  party->nodes_entered_ = static_cast<int>(
+      first.chapter_index * chapters::kFloors + first.path.size());
+  party->battle_rng_.discard(first.battles_won);
   return party;
 }
 

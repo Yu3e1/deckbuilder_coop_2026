@@ -38,7 +38,9 @@ RunState::RunState(const GameContent& content, const RunSave& save) {
   }
   deck_ids_ = save.deck_ids;
   for (const std::string& relic_id : save.relic_ids) {
-    content.CreateRelic(relic_id);
+    if (!content.CreateRelic(relic_id)->CanEquip(character_id_)) {
+      throw std::invalid_argument("RunState: incompatible relic in save");
+    }
     if (!AddRelic(relic_id)) {
       throw std::invalid_argument("RunState: duplicate relic in save");
     }

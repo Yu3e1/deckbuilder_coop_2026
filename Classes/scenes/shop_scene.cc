@@ -118,8 +118,13 @@ void ShopScene::DrawGoods() {
         cocos2d::Vec2(30.0f + static_cast<float>(i) * 256.0f, 336.0f));
     tips_->Add(cocos2d::Rect(panel->getPosition(), card_size),
                KeywordNotes(content.cards().Get(item.id).Description()));
-    auto* price = MakeLabel(PriceText(item, state.gold()), 16.0f,
+    std::string text = PriceText(item, state.gold());
+    if (!item.sold && run_->build_path().Matches(item.id)) {
+      text = run_->build_path().name() + " · " + text;
+    }
+    auto* price = MakeLabel(text, 16.0f,
                             item.sold ? kSoldText : kGoldText);
+    FitLabelWidth(price, card_size.width - 28.0f);
     price->setPosition(14.0f, 10.0f);
     panel->addChild(price);
     if (!item.sold) {

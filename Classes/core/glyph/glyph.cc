@@ -9,7 +9,7 @@
 namespace deckbuilder {
 
 Glyph::Glyph(std::string id, std::string name, std::vector<Stroke> strokes,
-             GlyphScope scope, std::vector<std::unique_ptr<Effect>> effects)
+             GlyphScope scope, EffectList effects)
     : id_(std::move(id)),
       name_(std::move(name)),
       strokes_(std::move(strokes)),

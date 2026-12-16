@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "adventure/adventure_map.h"
+#include "adventure/build_path.h"
 #include "adventure/difficulty.h"
 #include "adventure/event.h"
 #include "adventure/run_save.h"
@@ -68,6 +69,7 @@ enum class RunOpType : std::uint8_t {
   kBuyItem,
   kBuyRemoval,        // index：牌组里的第几张
   kLeaveShop,
+  kSelectBuildPath,   // index：0 为自由选牌，其余为本角色的流派编号
 };
 
 struct RunOp {
@@ -198,6 +200,8 @@ class AdventureRun final : private EventContext {
   // 按当前的牌组、遗物和生命搭建当前节点的战斗（还没有 Start）。
   // 不在 kInBattle 阶段时抛出 std::logic_error。
   std::unique_ptr<Battle> CreateBattle();
+  // 单人和联机冒险共享当前节点的难度规则。
+  BattleTuning CurrentBattleTuning() const;
 
   // 战斗打完后交回最终快照：读取胜负和玩家剩余生命。
   // 不在 kInBattle 阶段，或者快照里的战斗还没结束时返回 false。
@@ -217,6 +221,14 @@ class AdventureRun final : private EventContext {
   // 拿走第 index 个遗物。不在选遗物阶段或下标越界时返回 false。
   // 遗物没有坏处，所以不提供「不拿」。
   bool ChooseRelic(std::size_t index);
+
+  const std::vector<BuildPath>& build_paths() const {
+    return BuildPathsFor(state_.character_id());
+  }
+  std::size_t build_index() const { return build_index_; }
+  const BuildPath& build_path() const { return build_paths()[build_index_]; }
+  bool SelectBuildPath(std::size_t index);
+  bool replaced_reward() const { return original_rewards_ != reward_choices_; }
 
   // 供选择的奖励牌 id，互不相同。只在 kChoosingReward 阶段非空。
   const std::vector<std::string>& reward_choices() const {
@@ -326,10 +338,9 @@ class AdventureRun final : private EventContext {
   std::size_t RandomBelow(std::size_t bound);
   // 这一局的随机数都从这里取，顺便数用掉了几个（存档要记）。
   std::uint32_t NextRandom();
-  // 墨丸专用的随机数：只由种子、第几章、走了几步和 salt 算出来，不从
-  // rng_ 里取。这样加进墨丸之后，同一个种子的奖励牌、遗物、奇遇和洗牌
-  // 还和以前一模一样。
-  std::uint32_t ItemRoll(std::uint32_t salt) const;
+  // 按种子、章节、步数与用途计算。墨丸掉落和流派预览互不影响。
+  std::uint32_t NodeRoll(std::uint32_t salt) const;
+  void RefreshRewards();
   // 战斗打赢后可能掉一颗墨丸。
   void MaybeDropItem();
   // 给玩家一颗墨丸并写一行说明；带满了就说明没拿。
@@ -355,6 +366,8 @@ class AdventureRun final : private EventContext {
   const MapNode* current_ = nullptr;
   std::vector<std::string> path_;
   std::vector<std::string> relic_choices_;
+  std::size_t build_index_ = 0;
+  std::vector<std::string> original_rewards_;
   std::vector<std::string> reward_choices_;
   const AdventureEvent* event_ = nullptr;
   // 这一局已经遇到过的奇遇，尽量不重复。

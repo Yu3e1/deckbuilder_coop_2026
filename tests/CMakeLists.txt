@@ -38,7 +38,10 @@ add_executable(glyph_sim $<TARGET_OBJECTS:core_objects> sim/glyph_sim.cc)
 target_include_directories(glyph_sim PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../Classes)
 
-foreach(target core_objects core_tests glyph_sim)
+add_executable(campaign_sim $<TARGET_OBJECTS:core_objects> sim/campaign_sim.cc)
+target_include_directories(campaign_sim PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../Classes)
+
+foreach(target core_objects core_tests glyph_sim campaign_sim)
   if(MSVC)
     # 源码统一 UTF-8，避免中文字符串乱码
     target_compile_options(${target} PRIVATE /utf-8 /W4)
@@ -51,6 +54,7 @@ if(WIN32)
   # Winsock：联机模块的套接字实现需要
   target_link_libraries(core_tests PRIVATE ws2_32)
   target_link_libraries(glyph_sim PRIVATE ws2_32)
+  target_link_libraries(campaign_sim PRIVATE ws2_32)
 endif()
 
 enable_testing()

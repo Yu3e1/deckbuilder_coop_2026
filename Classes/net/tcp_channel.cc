@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "net/byte_buffer.h"
+#include "net/resume_channel.h"
 
 namespace deckbuilder {
 
@@ -14,6 +15,12 @@ std::unique_ptr<TcpChannel> TcpChannel::Connect(const std::string& host,
                                                 int timeout_ms) {
   return std::unique_ptr<TcpChannel>(
       new TcpChannel(Socket::Connect(host, port, timeout_ms)));
+}
+
+std::unique_ptr<MessageChannel> TcpChannel::ConnectWithRetry(
+    const std::string& host, std::uint16_t port) {
+  return std::unique_ptr<MessageChannel>(new ResumeChannel(
+      Connect(host, port), [host, port]() { return Connect(host, port, 1200); }));
 }
 
 void TcpChannel::Send(const Message& message) {

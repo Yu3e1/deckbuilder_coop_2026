@@ -1,4 +1,4 @@
-// 正式游戏内容的测试：两名角色、20 种牌、九个遗物、三种敌人，
+// 正式游戏内容的测试：角色、卡牌、遗物、敌人，
 // 以及 GameContent 搭建战斗的逻辑。数值以 docs/design.md 第 1 节为准。
 #include <set>
 #include <stdexcept>
@@ -109,13 +109,13 @@ const Intent& IntentOf(const BattleSnapshot& snapshot, std::size_t enemy = 0) {
 
 // ---- 内容表 ----
 
-TEST(Content_EachCharacterHasTenStarterCardsAndFourteenRewards) {
+TEST(Content_EachCharacterHasTenStarterCardsAndSeventeenRewards) {
   std::set<std::string> all_cards;
   for (const std::string& id : Content().character_ids()) {
     const auto character = Content().CreateCharacter(id);
     EXPECT_EQ(character->id(), id);
     EXPECT_EQ(character->StarterDeckIds().size(), 10u);
-    EXPECT_EQ(character->RewardPoolIds().size(), 14u);
+    EXPECT_EQ(character->RewardPoolIds().size(), 17u);
     EXPECT_FALSE(character->MechanicDescription().empty());
     for (const std::string& card : character->StarterDeckIds()) {
       EXPECT_TRUE(Content().cards().Contains(card));
@@ -126,8 +126,8 @@ TEST(Content_EachCharacterHasTenStarterCardsAndFourteenRewards) {
       all_cards.insert(card);
     }
   }
-  EXPECT_EQ(Content().character_ids().size(), 2u);
-  EXPECT_EQ(all_cards.size(), 36u);  // 两名角色的牌互不重复，各 18 种
+  EXPECT_EQ(Content().character_ids().size(), 4u);
+  EXPECT_EQ(all_cards.size(), 61u);  // 跨角色重复的牌只计一次
 }
 
 TEST(Content_CardNumbersMatchDesignDocument) {
@@ -159,7 +159,7 @@ TEST(Content_UnknownIdsThrow) {
 }
 
 TEST(Content_EncountersUseRegisteredIds) {
-  EXPECT_EQ(Content().encounters().size(), 6u);
+  EXPECT_EQ(Content().encounters().size(), 8u);
   for (const Encounter& encounter : Content().encounters()) {
     for (const std::string& character_id : Content().character_ids()) {
       PlayerSetup setup;
@@ -174,7 +174,87 @@ TEST(Content_EncountersUseRegisteredIds) {
 
 // ---- 角色 ----
 
-TEST(Inkguard_HasDesignHpAndKeepsHalfBlock) {
+TEST(LanternKeeper_OnlyTheThirdCardOnLanternTurnsReturnsEnergy) {
+  auto battle = ContentBattle(LanternKeeper::kId,
+                              {"brushstroke", "brushstroke", "brushstroke",
+                               "paper_press", "lamp_spark"},
+                              {}, {MoonCarp::kId});
+  EXPECT_EQ(battle->Snapshot().players[0].max_hp, 70);
+  for (int turn = 1; turn <= 5; ++turn) {
+    EXPECT_EQ(battle->Snapshot().players[0].cards_played, 0);
+    Play(*battle, "brushstroke", 0);
+    Play(*battle, "brushstroke", 0);
+    EXPECT_EQ(battle->Snapshot().players[0].energy, 1);
+    Play(*battle, "brushstroke", 0);
+    if (turn == 1 || turn == 5) {
+      const BattleSnapshot before = battle->Snapshot();
+      EXPECT_EQ(before.players[0].energy, 1);
+      Play(*battle, "lamp_spark", 0);
+      const BattleSnapshot after = battle->Snapshot();
+      EXPECT_EQ(after.players[0].energy, 0);
+      EXPECT_EQ(after.players[0].cards_played, 4);
+      // 灯花只数之前的牌，第四张打出时伤害为 3 + 3。
+      EXPECT_EQ(before.enemies[0].hp - after.enemies[0].hp, 6);
+    } else {
+      EXPECT_EQ(battle->Snapshot().players[0].energy, 0);
+    }
+    EndTurn(*battle);
+  }
+}
+
+TEST(MoonCarp_FourCardsCancelBothBonusesButNotTheNextAttack) {
+  auto battle = ContentBattle(LanternKeeper::kId,
+                              {"paper_press", "paper_press", "paper_press",
+                               "paper_press"}, {}, {MoonCarp::kId});
+  EXPECT_EQ(battle->Snapshot().enemies[0].intent.name, std::string("衔月"));
+  for (int i = 0; i < 4; ++i) Play(*battle, "paper_press");
+  EndTurn(*battle);
+  const EnemySnapshot next = battle->Snapshot().enemies[0];
+  EXPECT_EQ(next.block, 0);
+  EXPECT_EQ(next.strength, 0);
+  EXPECT_EQ(next.intent.name, std::string("回澜"));
+  EXPECT_EQ(next.intent.damage, 10);
+  EndTurn(*battle);
+  const EnemySnapshot third = battle->Snapshot().enemies[0];
+  EXPECT_EQ(third.intent.name, std::string("碎月"));
+  EXPECT_EQ(third.intent.hits, 2);
+  EXPECT_EQ(third.intent.damage, 8);
+  EndTurn(*battle);
+  EXPECT_EQ(battle->Snapshot().enemies[0].intent.name, std::string("衔月"));
+}
+
+TEST(MoonCarp_LowHealthStrengthensBothAttacks) {
+  auto battle = ProbeBattle({"hit60", "hit60", "wait", "wait"}, MoonCarp::kId);
+  Play(*battle, "hit60", 0);
+  Play(*battle, "hit60", 0);
+  Play(*battle, "wait");
+  Play(*battle, "wait");
+  EndTurn(*battle);
+  EXPECT_EQ(battle->Snapshot().enemies[0].intent.damage, 13);
+  EndTurn(*battle);
+  EXPECT_EQ(battle->Snapshot().enemies[0].intent.damage, 10);
+  EXPECT_EQ(battle->Snapshot().enemies[0].intent.hits, 2);
+}
+
+TEST(MoonCarp_TwoCardsEachDoNotBreakTheCharge) {
+  PlayerSetup setup;
+  setup.character_id = LanternKeeper::kId;
+  setup.deck_ids = {"paper_press", "paper_press"};
+  auto battle = Content().CreateBattle({setup, setup}, {MoonCarp::kId}, 38);
+  battle->Start();
+  for (int i = 0; i < 2; ++i) {
+    Play(*battle, "paper_press", kNoTarget, i);
+    Play(*battle, "paper_press", kNoTarget, i);
+    EXPECT_EQ(battle->Snapshot().players[i].cards_played, 2);
+    EndTurn(*battle, i);
+  }
+  const EnemySnapshot next = battle->Snapshot().enemies[0];
+  EXPECT_EQ(next.block, 12);
+  EXPECT_EQ(next.strength, 2);
+  EXPECT_EQ(next.intent.damage, 12);
+}
+
+TEST(Inkguard_HasDesignHpAndKeepsOneFifthBlock) {
   auto battle = ContentBattle(Inkguard::kId,
                               {"paper_press", "paper_press", "paper_press"}, {},
                               {InkMoth::kId});
@@ -184,24 +264,34 @@ TEST(Inkguard_HasDesignHpAndKeepsHalfBlock) {
   Play(*battle, "paper_press");
   EXPECT_EQ(battle->Snapshot().players[0].block, 15);
   EndTurn(*battle);
-  // 墨蠹啃噬 5：护盾 15 → 10；回合开始凝墨保留一半 → 5。
+  // 墨蠹啃噬 5：护盾 15 → 10；回合开始凝墨保留五分之一 → 2。
   const BattleSnapshot s = battle->Snapshot();
   EXPECT_EQ(s.players[0].hp, 75);
-  EXPECT_EQ(s.players[0].block, 5);
+  EXPECT_EQ(s.players[0].block, 2);
 }
 
-TEST(Inkguard_HalfBlockRoundsDown) {
+TEST(Inkguard_RetainedBlockRoundsDown) {
   auto battle = ContentBattle(Inkguard::kId, {"paper_press", "grind_ink"}, {},
                               {InkMoth::kId});
   Play(*battle, "paper_press");
   Play(*battle, "grind_ink");
   EndTurn(*battle);
-  // 11 护盾挨 5 点剩 6，保留一半 3。
-  EXPECT_EQ(battle->Snapshot().players[0].block, 3);
+  // 11 护盾挨 5 点剩 6，保留 1 点。
+  EXPECT_EQ(battle->Snapshot().players[0].block, 1);
   Play(*battle, "paper_press");
   EndTurn(*battle);
-  // 3 + 5 = 8，挨 5 点剩 3，保留一半向下取整为 1。
-  EXPECT_EQ(battle->Snapshot().players[0].block, 1);
+  // 1 + 5 = 6，挨 5 点剩 1，不足 5 点，全部清除。
+  EXPECT_EQ(battle->Snapshot().players[0].block, 0);
+}
+
+TEST(Inkguard_RetainsOneBlockForEachFullFive) {
+  Inkguard guard;
+  guard.GainBlock(4);
+  EXPECT_EQ(guard.ClearBlockAtTurnStart(), 0);
+  guard.GainBlock(5);
+  EXPECT_EQ(guard.ClearBlockAtTurnStart(), 1);
+  guard.GainBlock(8);  // 上次保留的 1 点加上 8 点，共 9 点。
+  EXPECT_EQ(guard.ClearBlockAtTurnStart(), 1);
 }
 
 TEST(Inkguard_GuardStrikeDealsDamageEqualToBlock) {
@@ -222,17 +312,17 @@ TEST(Inkguard_InkHoldKeepsAllBlockOnce) {
   Play(*battle, "bronze_wall");
   Play(*battle, "ink_hold");
   EndTurn(*battle);
-  // 12 护盾挨 5 点剩 7，墨守生效：全部保留。
-  EXPECT_EQ(battle->Snapshot().players[0].block, 7);
+  // 14 护盾挨 5 点剩 9，墨守生效，全部保留。
+  EXPECT_EQ(battle->Snapshot().players[0].block, 9);
   EndTurn(*battle);
-  // 墨守只生效一次：7 挨 5 点剩 2，这次按凝墨保留一半。
-  EXPECT_EQ(battle->Snapshot().players[0].block, 1);
+  // 墨守只生效一次。9 挨 5 点剩 4，凝墨不再留盾。
+  EXPECT_EQ(battle->Snapshot().players[0].block, 0);
 }
 
 TEST(Blightscribe_DetonateConsumesAllPoisonForDamage) {
   auto battle = ContentBattle(Blightscribe::kId, {"corrode", "detonate"}, {},
                               {PaperWraith::kId});
-  EXPECT_EQ(battle->Snapshot().players[0].max_hp, 70);
+  EXPECT_EQ(battle->Snapshot().players[0].max_hp, 72);
   Play(*battle, "corrode", 0);
   EXPECT_EQ(battle->Snapshot().enemies[0].poison, 3);
   Play(*battle, "detonate", 0);
@@ -334,7 +424,7 @@ TEST(PaperweightStone_TurnsLeftoverEnergyIntoBlock) {
   EndTurn(*battle);
   // 回合结束获得 6 护盾，墨蠹啃噬 5 点全部被挡；蚀师的护盾回合开始清零。
   BattleSnapshot s = battle->Snapshot();
-  EXPECT_EQ(s.players[0].hp, 70);
+  EXPECT_EQ(s.players[0].hp, Blightscribe::kMaxHp);
   EXPECT_EQ(s.players[0].block, 0);
   EXPECT_EQ(CountEvents(*battle, EventType::kRelicTriggered), 1);
 
@@ -349,8 +439,8 @@ TEST(PaperweightStone_TurnsLeftoverEnergyIntoBlock) {
 TEST(PaperweightStone_ComboWithInkguardRetainedBlock) {
   auto battle = ContentBattle(Inkguard::kId, {"paper_press"},
                               {PaperweightStone::kId}, {InkMoth::kId});
-  EndTurn(*battle);  // 3 点能量 → 9 护盾，挨 5 点剩 4，凝墨保留 2
-  EXPECT_EQ(battle->Snapshot().players[0].block, 2);
+  EndTurn(*battle);  // 3 点能量 → 9 护盾，挨 5 点剩 4，不足 5 点。
+  EXPECT_EQ(battle->Snapshot().players[0].block, 0);
 }
 
 TEST(Relics_TriggerAfterTheCardsOwnEffect) {
@@ -410,11 +500,12 @@ TEST(InkDregsVial_GivesBlockAtEveryTurnStart) {
   auto battle = ContentBattle(Blightscribe::kId, {"needle"},
                               {InkDregsVial::kId}, {InkMoth::kId});
   // 第 1 回合开始就有 3 点护盾。
+  const int initial_hp = battle->Snapshot().players[0].hp;
   EXPECT_EQ(battle->Snapshot().players[0].block, 3);
   EndTurn(*battle);
   // 墨蠹啃噬 5 点，挡下 3 点；新回合先清护盾，再获得 3 点。
   const BattleSnapshot s = battle->Snapshot();
-  EXPECT_EQ(s.players[0].hp, 68);
+  EXPECT_EQ(initial_hp - s.players[0].hp, 2);
   EXPECT_EQ(s.players[0].block, 3);
   EXPECT_EQ(CountEvents(*battle, EventType::kRelicTriggered), 2);
 }
@@ -501,8 +592,9 @@ TEST(FellowKnot_ShieldsTheAllyOrTheOwnerWhenAlone) {
   // 单人：没有队友，自己获得 2 点。墨蠹啃噬 5 点，挡下 2 点。
   auto solo = ContentBattle(Blightscribe::kId, {"needle"}, {FellowKnot::kId},
                             {InkMoth::kId});
+  const int initial_hp = solo->Snapshot().players[0].hp;
   EndTurn(*solo);
-  EXPECT_EQ(solo->Snapshot().players[0].hp, 67);
+  EXPECT_EQ(initial_hp - solo->Snapshot().players[0].hp, 3);
   EXPECT_EQ(CountEvents(*solo, EventType::kRelicTriggered), 1);
 
   // 双人：房主结束回合时，客机获得 4 点护盾，房主自己没有。
@@ -554,7 +646,7 @@ TEST(BookJacket_GivesOneBlockPerCardPlayed) {
   EXPECT_EQ(battle->Snapshot().players[0].block, 8);
   EXPECT_EQ(CountEvents(*battle, EventType::kRelicTriggered), 3);
   EndTurn(*battle);  // 纸魅撕咬 6 点，全部挡下
-  EXPECT_EQ(battle->Snapshot().players[0].hp, 70);
+  EXPECT_EQ(battle->Snapshot().players[0].hp, Blightscribe::kMaxHp);
 
   // 打死最后一个敌人的那张牌不再给护盾。
   auto last = RelicProbeBattle(BookJacket::kId, {"hit60"}, {InkMoth::kId});
@@ -736,7 +828,7 @@ TEST(CreateBattle_SoloKeepsBaseHpAndNames) {
   const BattleSnapshot s = battle->Snapshot();
   EXPECT_EQ(s.enemies[0].max_hp, 120);
   EXPECT_EQ(s.players[0].hp, 40);
-  EXPECT_EQ(s.players[0].max_hp, 70);
+  EXPECT_EQ(s.players[0].max_hp, Blightscribe::kMaxHp);
   EXPECT_EQ(s.players[0].name, std::string("阿墨"));
   EXPECT_EQ(s.players[0].hand.size(), 5u);
 }
@@ -795,6 +887,112 @@ TEST(Encounters_PlayToTheEndWithSimpleBot) {
       EXPECT_TRUE(battle->IsOver());
     }
   }
+}
+
+TEST(Signature_TrialDrawsSixAndEachVersionCanBePlayed) {
+  std::set<std::string> cards;
+  std::set<std::string> relics;
+  for (const auto& role : Content().character_ids()) {
+    const auto setup = Content().SignatureTrial(role);
+    EXPECT_EQ(setup.deck_ids.size(), 6u);
+    EXPECT_EQ(setup.relic_ids.size(), 4u);
+    auto trial = Content().CreateBattle({setup}, {MoonCarp::kId}, 42);
+    trial->Start();
+    const auto state = trial->Snapshot();
+    EXPECT_EQ(state.players[0].hand.size(), 6u);
+    EXPECT_EQ(state.players[0].relics.size(), 4u);
+    for (const auto& id : setup.relic_ids) {
+      if (id == OldBookmark::kId) continue;
+      EXPECT_EQ(Content().CreateRelic(id)->owner_id(), role);
+      EXPECT_TRUE(relics.insert(id).second);
+    }
+    for (const auto& id : setup.deck_ids) {
+      EXPECT_TRUE(cards.insert(id).second);
+      const auto& base = Content().cards().Get(id);
+      for (const auto& version : {id, base.upgrade_id()}) {
+        const auto& card = Content().cards().Get(version);
+        EXPECT_EQ(card.traits().signature, Content().CreateCharacter(role)->name());
+        auto battle = ContentBattle(role, {version}, {}, {MoonCarp::kId});
+        const int target = card.target_type() == TargetType::kSingleEnemy
+                               ? 0 : kNoTarget;
+        EXPECT_EQ(Play(*battle, version, target), RejectReason::kNone);
+        EXPECT_EQ(battle->Snapshot().players[0].exhaust_pile_size,
+                  card.traits().exhaust ? 1 : 0);
+      }
+    }
+  }
+  EXPECT_EQ(Content().cards().Get("seal_copy").Description(),
+            std::string("按字帖连续补 2 笔"));
+  EXPECT_EQ(cards.size(), 24u);
+  EXPECT_EQ(relics.size(), 12u);
+}
+
+TEST(Signature_GuardRetainsBlockDrawsAndStrikesOnlyOnce) {
+  auto battle = ContentBattle(Inkguard::kId,
+      {"paper_press", "paper_press", "paper_press", "paper_press",
+       "paper_press", "paper_press"},
+      {TortoiseStone::kId, CloudClasp::kId}, {MoonCarp::kId});
+  Play(*battle, "paper_press");
+  Play(*battle, "paper_press");
+  EndTurn(*battle);
+  EXPECT_EQ(battle->Snapshot().players[0].hand.size(), 6u);
+  EXPECT_EQ(battle->Snapshot().players[0].block, 4);
+  EXPECT_EQ(CountEvents(*battle, EventType::kRelicTriggered), 2);
+
+  auto echo = ContentBattle(Inkguard::kId,
+      {"guard_armor", "guard_iron", "guard_iron"}, {EchoStone::kId},
+      {MoonCarp::kId});
+  Play(*echo, "guard_armor");
+  Play(*echo, "guard_iron", 0);
+  Play(*echo, "guard_iron", 0);
+  EXPECT_EQ(CountEvents(*echo, EventType::kRelicTriggered), 1);
+  EXPECT_EQ(CountEvents(*echo, EventType::kDamage), 3);
+}
+
+TEST(Signature_PoisonBonusAppliesToFirstTargetOnly) {
+  auto battle = ContentBattle(Blightscribe::kId,
+      {"blight_hundred", "corrode"}, {CeladonCup::kId, JadeMortar::kId},
+      {MoonCarp::kId, PaperWraith::kId});
+  Play(*battle, "blight_hundred");
+  const auto state = battle->Snapshot();
+  EXPECT_EQ(state.enemies[0].poison, state.enemies[1].poison + 2);
+  Play(*battle, "corrode", 1);
+  EXPECT_EQ(battle->Snapshot().enemies[1].poison, state.enemies[1].poison + 3);
+  EndTurn(*battle);
+  EXPECT_EQ(CountEvents(*battle, EventType::kRelicTriggered), 2);
+}
+
+TEST(Signature_LastPoisonStackTriggersPouch) {
+  // 木桩 13 生命。双牙打 4，点刺对中毒目标打 8，最后一层毒击杀。
+  PlayerSetup setup;
+  setup.character_id = Blightscribe::kId;
+  setup.deck_ids = {"blight_fang", "needle"};
+  setup.relic_ids = {AntidotePouch::kId};
+  setup.hp = 20;
+  auto battle = SoloBattle(Content().CreatePlayer(setup), Dummy(13));
+  Play(*battle, "blight_fang", 0);
+  Play(*battle, "needle", 0);
+  EXPECT_EQ(battle->Snapshot().enemies[0].hp, 1);
+  EndTurn(*battle);
+  EXPECT_EQ(battle->Snapshot().players[0].hp, 21);
+  EXPECT_EQ(CountEvents(*battle, EventType::kRelicTriggered), 1);
+}
+
+TEST(Signature_LanternCountsEarlierCardsAndTriggersOnFourAndFive) {
+  auto battle = ContentBattle(LanternKeeper::kId,
+      {"lamp_kindle", "lamp_kindle", "lamp_veil", "paper_press", "paper_press"},
+      {LampShade::kId, EverlastingWick::kId, NightFlint::kId}, {MoonCarp::kId});
+  Play(*battle, "lamp_kindle");
+  Play(*battle, "lamp_kindle");
+  EXPECT_EQ(CountEvents(*battle, EventType::kRelicTriggered), 1);
+  const int before = battle->Snapshot().players[0].block;
+  Play(*battle, "lamp_veil");
+  EXPECT_EQ(battle->Snapshot().players[0].block, before + 9);
+  Play(*battle, "paper_press");
+  EXPECT_EQ(battle->Snapshot().players[0].block, before + 17);
+  Play(*battle, "paper_press");
+  EXPECT_EQ(battle->Snapshot().enemies[0].hp, MoonCarp::kMaxHp - 5);
+  EXPECT_EQ(CountEvents(*battle, EventType::kRelicTriggered), 3);
 }
 
 }  // namespace

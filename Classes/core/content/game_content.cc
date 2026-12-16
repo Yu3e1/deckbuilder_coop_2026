@@ -20,46 +20,76 @@ GameContent::GameContent() {
   RegisterAllItems(items_);
   item_ids_ = AllItemIds();
 
-  characters_.Register<Inkguard>(Inkguard::kId);
-  characters_.Register<Blightscribe>(Blightscribe::kId);
-  character_ids_ = {Inkguard::kId, Blightscribe::kId};
+  RegisterCharacters();
+  RegisterRelics();
+  RegisterEnemies();
+  RegisterEncounters();
+}
 
-  relics_.Register<OldBookmark>(OldBookmark::kId);
-  relics_.Register<CinnabarSeal>(CinnabarSeal::kId);
-  relics_.Register<PaperweightStone>(PaperweightStone::kId);
-  relics_.Register<InkDregsVial>(InkDregsVial::kId);
-  relics_.Register<BrokenBrush>(BrokenBrush::kId);
-  relics_.Register<WormeatenPage>(WormeatenPage::kId);
-  relics_.Register<FellowKnot>(FellowKnot::kId);
-  relics_.Register<EverLamp>(EverLamp::kId);
-  relics_.Register<BookJacket>(BookJacket::kId);
-  relics_.Register<PaperKnife>(PaperKnife::kId);
-  relics_.Register<InkJade>(InkJade::kId);
-  relics_.Register<BrushRest>(BrushRest::kId);
-  relics_.Register<CrimsonInkstone>(CrimsonInkstone::kId);
-  relics_.Register<WasteBasket>(WasteBasket::kId);
-  relics_.Register<DoubleHookCopybook>(DoubleHookCopybook::kId);
-  relics_.Register<EtchingKnife>(EtchingKnife::kId);
-  relics_.Register<DazeSlip>(DazeSlip::kId);
-  relics_.Register<TwinBrush>(TwinBrush::kId);
-  relics_.Register<RubbingCopy>(RubbingCopy::kId);
-  relics_.Register<VermilionBrush>(VermilionBrush::kId);
+void GameContent::RegisterCharacters() {
+  characters_.Register<Inkguard>();
+  characters_.Register<Blightscribe>();
+  characters_.Register<SealCarver>();
+  characters_.Register<LanternKeeper>();
+  character_ids_ = {Inkguard::kId, Blightscribe::kId, SealCarver::kId,
+                    LanternKeeper::kId};
+}
 
-  enemies_.Register<PaperWraith>(PaperWraith::kId);
-  enemies_.Register<InkMoth>(InkMoth::kId);
-  enemies_.Register<Bookworm>(Bookworm::kId);
-  enemies_.Register<SealStrip>(SealStrip::kId);
-  enemies_.Register<RubbingShade>(RubbingShade::kId);
-  enemies_.Register<MothMatron>(MothMatron::kId);
-  enemies_.Register<BlankStele>(BlankStele::kId);
-  enemies_.Register<InkstoneGolem>(InkstoneGolem::kId);
-  enemies_.Register<ScrollRemnant>(ScrollRemnant::kId);
-  enemies_.Register<InkDrop>(InkDrop::kId);
-  enemies_.Register<InkPool>(InkPool::kId);
-  enemies_.Register<ForbiddenTome>(ForbiddenTome::kId);
-  enemies_.Register<AbyssShade>(AbyssShade::kId);
+void GameContent::RegisterRelics() {
+  relics_.Register<OldBookmark>();
+  relics_.Register<CinnabarSeal>();
+  relics_.Register<PaperweightStone>();
+  relics_.Register<InkDregsVial>();
+  relics_.Register<BrokenBrush>();
+  relics_.Register<WormeatenPage>();
+  relics_.Register<FellowKnot>();
+  relics_.Register<EverLamp>();
+  relics_.Register<BookJacket>();
+  relics_.Register<PaperKnife>();
+  relics_.Register<InkJade>();
+  relics_.Register<BrushRest>();
+  relics_.Register<CrimsonInkstone>();
+  relics_.Register<WasteBasket>();
+  relics_.Register<DoubleHookCopybook>();
+  relics_.Register<EtchingKnife>();
+  relics_.Register<DazeSlip>();
+  relics_.Register<TwinBrush>();
+  relics_.Register<RubbingCopy>();
+  relics_.Register<VermilionBrush>();
+  relics_.Register<TortoiseStone>();
+  relics_.Register<CloudClasp>();
+  relics_.Register<EchoStone>();
+  relics_.Register<CeladonCup>();
+  relics_.Register<AntidotePouch>();
+  relics_.Register<JadeMortar>();
+  relics_.Register<WhiteJadeSeal>();
+  relics_.Register<RedSealPaste>();
+  relics_.Register<SealCase>();
+  relics_.Register<EverlastingWick>();
+  relics_.Register<LampShade>();
+  relics_.Register<NightFlint>();
+}
 
-  // 练习战和联机用的六场战斗，从易到难，各带一组固定的遗物。
+void GameContent::RegisterEnemies() {
+  enemies_.Register<PaperWraith>();
+  enemies_.Register<InkMoth>();
+  enemies_.Register<Bookworm>();
+  enemies_.Register<SealStrip>();
+  enemies_.Register<RubbingShade>();
+  enemies_.Register<MothMatron>();
+  enemies_.Register<BlankStele>();
+  enemies_.Register<InkstoneGolem>();
+  enemies_.Register<ScrollRemnant>();
+  enemies_.Register<InkDrop>();
+  enemies_.Register<InkPool>();
+  enemies_.Register<ForbiddenTome>();
+  enemies_.Register<SlipMaster>();
+  enemies_.Register<AbyssShade>();
+  enemies_.Register<MoonCarp>();
+}
+
+void GameContent::RegisterEncounters() {
+  // 练习战和联机用的八场战斗，从易到难，各带一组固定的遗物。
   // 同砚结、连理笔是双人联动遗物：联机时两人都带着。
   encounters_.push_back(
       {"floor1", "入门：纸魅", {PaperWraith::kId}, {OldBookmark::kId}});
@@ -83,10 +113,16 @@ GameContent::GameContent() {
                          {OldBookmark::kId, TwinBrush::kId,
                           WasteBasket::kId}});
   encounters_.push_back({"abyss",
-                         "最终首领：渊影",
+                         "首领：渊影",
                          {AbyssShade::kId},
                          {OldBookmark::kId, FellowKnot::kId, TwinBrush::kId,
                           PaperKnife::kId, InkDregsVial::kId}});
+  encounters_.push_back({"moon", "首领：衔月鲤", {MoonCarp::kId},
+                         {OldBookmark::kId, EverLamp::kId, BookJacket::kId,
+                          PaperKnife::kId, InkDregsVial::kId}});
+  encounters_.push_back({"slips", "终章：错简之主", {SlipMaster::kId},
+                         {OldBookmark::kId, TwinBrush::kId, CrimsonInkstone::kId,
+                          DoubleHookCopybook::kId, PaperKnife::kId}});
 }
 
 const GameContent& GameContent::Instance() {
@@ -147,6 +183,23 @@ std::unique_ptr<PlayerCharacter> GameContent::CreatePlayer(
 
 std::vector<std::string> GameContent::PracticeItemIds() const {
   return {"pill_cinnabar", "pill_ink"};
+}
+
+PlayerSetup GameContent::SignatureTrial(const std::string& character_id) const {
+  PlayerSetup setup;
+  setup.character_id = character_id;
+  for (const auto& id : RewardPoolFor(character_id)) {
+    if (!cards_.Get(id).traits().signature.empty()) {
+      setup.deck_ids.push_back(id);
+    }
+  }
+  // 旧书签保证首轮抽齐六张牌。
+  setup.relic_ids.push_back(OldBookmark::kId);
+  for (const auto& id : SignatureRelicIds()) {
+    if (CreateRelic(id)->CanEquip(character_id)) setup.relic_ids.push_back(id);
+  }
+  setup.item_ids = PracticeItemIds();
+  return setup;
 }
 
 int GameContent::CoopEnemyHpPercent(std::size_t player_count) {
@@ -258,8 +311,8 @@ std::unique_ptr<Battle> GameContent::CreateBattle(
   }
 
   // Battle 的构造函数会检查人数和敌人数量，不合法时抛出异常。
-  std::unique_ptr<Battle> battle(
-      new Battle(std::move(characters), std::move(enemies), seed));
+  auto battle = std::make_unique<Battle>(std::move(characters),
+                                         std::move(enemies), seed);
   // 接上内容表：敌人塞废牌、召唤时按 id 回到这里取。
   battle->SetContent(this, enemy_hp_percent);
   // 正式的战斗都带字帖（「成字」玩法）。

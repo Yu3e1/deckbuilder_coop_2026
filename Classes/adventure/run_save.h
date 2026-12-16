@@ -28,6 +28,7 @@ struct RunSave {
   std::uint32_t rng_draws = 0;  // 这一局的随机数已经用掉了几个
   std::vector<std::string> seen_event_ids;
   int battles_won = 0;
+  std::size_t build_index = 0;  // 旧存档默认为自由选牌。
 };
 
 // 写成文字：第一行是格式名和版本，之后每行一项「名字=值」，列表用逗号

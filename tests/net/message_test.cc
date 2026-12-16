@@ -136,6 +136,9 @@ TEST(Message_EveryTypeRoundTrips) {
   op.type = RunOpType::kBuyCard;
   op.index = 3;
   ExpectRoundTrip(Message::AdventureOp(op));
+  op.type = RunOpType::kSelectBuildPath;
+  op.index = 2;
+  ExpectRoundTrip(Message::AdventureOp(op));
   op.type = RunOpType::kLeaveShop;
   op.index = 0;
   ExpectRoundTrip(Message::AdventureOp(op));
@@ -345,7 +348,7 @@ Message SampleCopybookUpdate() {
 }
 
 TEST(Message_CopybookStrokesAndPassedCardSurviveTheTrip) {
-  EXPECT_EQ(kProtocolVersion, 10);
+  EXPECT_EQ(kProtocolVersion, 14);
   const Message in = SampleCopybookUpdate();
   ExpectRoundTrip(in);
   const Message out = DecodeMessage(EncodeMessage(in));
@@ -365,6 +368,8 @@ TEST(Message_CopybookStrokesAndPassedCardSurviveTheTrip) {
   // 递牌：房主少一张，客机手里多了一张带「横」的镇纸。
   EXPECT_TRUE(out.snapshot.players[0].passed_card);
   EXPECT_FALSE(out.snapshot.players[1].passed_card);
+  EXPECT_EQ(out.snapshot.players[0].cards_played, 0);
+  EXPECT_EQ(out.snapshot.players[1].cards_played, 1);
   EXPECT_EQ(out.snapshot.players[0].hand.size(), 3u);
   const int passed = HandIndexIn(out.snapshot, 1, "paper_press");
   EXPECT_TRUE(passed >= 0);

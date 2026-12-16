@@ -261,7 +261,7 @@ const std::vector<ChapterDefinition>& ChapterDefinitions() {
     two.elite_fights = {{ForbiddenTome::kId},
                         {MothMatron::kId, ScrollRemnant::kId}};
     two.boss_fight = {AbyssShade::kId};
-    two.boss_relic_choices = 0;
+    two.boss_relic_choices = 3;
     two.battle_names = {"墨染石阶", "沉卷深井", "倒悬书林",
                         "无光甬道", "浸墨回廊", "断桥"};
     two.elite_names = {"禁书库", "封印之间"};
@@ -271,7 +271,26 @@ const std::vector<ChapterDefinition>& ChapterDefinitions() {
     two.shop_name = "渡口墨坊";
     two.boss_name = "墨渊之底";
 
-    return std::vector<ChapterDefinition>{one, two};
+    ChapterDefinition three;
+    three.name = "第三章 · 错简天阁";
+    three.easy_fights = {{InkstoneGolem::kId, InkMoth::kId},
+                         {InkPool::kId, Bookworm::kId},
+                         {ScrollRemnant::kId, SealStrip::kId}};
+    three.hard_fights = {{InkstoneGolem::kId, InkPool::kId},
+                         {ScrollRemnant::kId, ScrollRemnant::kId, SealStrip::kId},
+                         {InkPool::kId, RubbingShade::kId}};
+    three.elite_fights = {{ForbiddenTome::kId, Bookworm::kId},
+                          {MothMatron::kId, InkstoneGolem::kId}};
+    three.boss_fight = {SlipMaster::kId};
+    three.boss_relic_choices = 0;
+    three.battle_names = {"悬简廊", "风蚀碑林", "残印台", "飞白渡"};
+    three.elite_names = {"焚书庭", "锁文井"};
+    three.rest_names = {"藏灯亭", "听松台"};
+    three.event_names = {"失序长阶", "天外残篇", "断弦桥"};
+    three.chest_name = "漆封简匣";
+    three.shop_name = "云上墨坊";
+    three.boss_name = "万简归墟";
+    return std::vector<ChapterDefinition>{one, two, three};
   }();
   return definitions;
 }
@@ -279,12 +298,16 @@ const std::vector<ChapterDefinition>& ChapterDefinitions() {
 std::vector<std::string> StartingRelicIds() { return {OldBookmark::kId}; }
 
 std::vector<std::string> AdventureRelicPoolIds() {
-  return {CinnabarSeal::kId,       PaperweightStone::kId, InkDregsVial::kId,
+  std::vector<std::string> ids = {
+          CinnabarSeal::kId,       PaperweightStone::kId, InkDregsVial::kId,
           BrokenBrush::kId,        WormeatenPage::kId,    EverLamp::kId,
           BookJacket::kId,         PaperKnife::kId,       InkJade::kId,
           BrushRest::kId,          CrimsonInkstone::kId,  WasteBasket::kId,
           DoubleHookCopybook::kId, EtchingKnife::kId,     DazeSlip::kId,
           TwinBrush::kId,          RubbingCopy::kId,      VermilionBrush::kId};
+  const auto extra = SignatureRelicIds();
+  ids.insert(ids.end(), extra.begin(), extra.end());
+  return ids;
 }
 
 std::unique_ptr<AdventureMap> GenerateChapterMap(
@@ -384,7 +407,12 @@ std::vector<std::unique_ptr<AdventureMap>> GenerateCampaign(
   std::mt19937 seeds(seed);
   std::vector<std::unique_ptr<AdventureMap>> campaign;
   int chapter_number = 1;
-  for (const ChapterDefinition& definition : ChapterDefinitions()) {
+  for (ChapterDefinition definition : ChapterDefinitions()) {
+    // 只替换第二章首领，不额外消耗随机数。联机各座位、读档都使用同一个地图种子。
+    if (chapter_number == 2 && seed % 2 == 1) {
+      definition.boss_fight = {MoonCarp::kId};
+      definition.boss_name = "沉月潭";
+    }
     campaign.push_back(GenerateChapterMap(
         definition, chapter_number, static_cast<std::uint32_t>(seeds())));
     ++chapter_number;

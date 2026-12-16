@@ -11,7 +11,7 @@ class Card;
 class Enemy;
 class PlayerCharacter;
 
-// 遗物基类。七个钩子对应七个触发时机（课程要求其中至少三个），
+// 遗物基类。八个钩子对应八个触发时机，
 // 默认什么都不做，子类只重写自己关心的那个。
 //
 // 结算顺序（与 docs/design.md 3.3 一致）：
@@ -22,12 +22,19 @@ class PlayerCharacter;
 // 每场战斗每名玩家各持有一份实例。
 class Relic {
  public:
-  Relic(std::string id, std::string name, std::string description);
+  Relic(std::string id, std::string name, std::string description,
+        std::string owner_id = "");
   virtual ~Relic() = default;
 
   const std::string& id() const { return id_; }
   const std::string& name() const { return name_; }
   const std::string& description() const { return description_; }
+
+  // 空的角色 id 表示通用遗物。
+  const std::string& owner_id() const { return owner_id_; }
+  bool CanEquip(const std::string& role) const {
+    return owner_id_.empty() || owner_id_ == role;
+  }
 
   // 战斗开始，第一次抽牌之前。
   virtual void OnBattleStart(BattleContext& ctx, PlayerCharacter& owner);
@@ -48,11 +55,14 @@ class Relic {
   // 字帖上写完了一个字（不管最后一笔是谁写的），在字的效果结算之后。
   // 持有者自己已经阵亡时不触发。
   virtual void OnGlyphCompleted(BattleContext& ctx, PlayerCharacter& owner);
+  // 持有者成功施毒时，在写入中毒层数之前计算额外层数。
+  virtual int BonusPoison(BattleContext& ctx, PlayerCharacter& owner);
 
  private:
   std::string id_;
   std::string name_;
   std::string description_;
+  std::string owner_id_;
 };
 
 }  // namespace deckbuilder

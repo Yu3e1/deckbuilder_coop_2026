@@ -99,8 +99,8 @@ void RegisterInkguardCards(CardLibrary& library) {
          Effects(make_unique<DamageEffect>(13)),
          Effects(make_unique<DamageEffect>(16)));
   Define(library, {"bronze_wall", "铜墙", 2, kSkill, kSelf, kCommon, kHeng},
-         Effects(make_unique<BlockEffect>(12)),
-         Effects(make_unique<BlockEffect>(16)));
+         Effects(make_unique<BlockEffect>(14)),
+         Effects(make_unique<BlockEffect>(18)));
   Define(library, {"sweep", "横扫", 1, kAttack, kAllEnemies, kCommon, kHeng},
          Effects(make_unique<DamageAllEffect>(4)),
          Effects(make_unique<DamageAllEffect>(6)));

@@ -12,13 +12,16 @@ constexpr int PlayerCharacter::kCardsPerTurn;
 PlayerCharacter::PlayerCharacter(std::string id, std::string name, int max_hp)
     : Combatant(std::move(name), max_hp),
       id_(std::move(id)),
-      deck_(new Deck({})) {}
+      deck_({}) {}
 
 void PlayerCharacter::SetDeck(std::vector<const Card*> cards) {
-  deck_.reset(new Deck(std::move(cards)));
+  deck_ = Deck(std::move(cards));
 }
 
 void PlayerCharacter::AddRelic(std::unique_ptr<Relic> relic) {
+  if (!relic || !relic->CanEquip(id_)) {
+    throw std::invalid_argument("PlayerCharacter: incompatible relic");
+  }
   relics_.push_back(std::move(relic));
 }
 
@@ -41,14 +44,35 @@ void PlayerCharacter::GainEnergy(int amount) {
   }
 }
 
-void PlayerCharacter::SpendEnergy(int amount) {
-  if (amount < 0 || amount > energy_) {
-    throw std::logic_error("PlayerCharacter: not enough energy");
+void PlayerCharacter::ResetTurnResources() {
+  energy_ = kEnergyPerTurn;
+  cards_played_this_turn_ = 0;
+}
+
+RejectReason PlayerCharacter::CheckPlay(const Card& card) const {
+  if (card.traits().unplayable) {
+    return RejectReason::kUnplayable;
   }
-  energy_ -= amount;
+  if (card.cost() < 0 || card.cost() > energy_) {
+    return RejectReason::kNotEnoughEnergy;
+  }
+  return RejectReason::kNone;
+}
+
+const Card* PlayerCharacter::TakeCardForPlay(std::size_t index) {
+  const Card* card = deck_.hand().at(index);
+  if (CheckPlay(*card) != RejectReason::kNone) {
+    throw std::logic_error("PlayerCharacter: cannot play this card");
+  }
+  deck_.TakeFromHand(index);
+  energy_ -= card->cost();
+  ++cards_played_this_turn_;
+  return card;
 }
 
 void PlayerCharacter::OnTurnStart(BattleContext& /*ctx*/) {}
+
+void PlayerCharacter::OnCardPlayed(BattleContext& /*ctx*/) {}
 
 int PlayerCharacter::BonusAttackDamage(const Combatant& /*target*/) const {
   return 0;

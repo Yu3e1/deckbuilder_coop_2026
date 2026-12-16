@@ -31,10 +31,11 @@ class Registry {
     }
   }
 
-  // 便捷写法：Register<PaperWraith>("paper_wraith")，用默认构造函数创建。
+  // 正式内容直接用子类自己的 kId，测试也可以指定其他名字。
+  // 注册时只保存创建方法，每次 Create 再构造独立的对象。
   template <typename Derived>
-  void Register(const std::string& id) {
-    Register(id, [] { return std::unique_ptr<T>(new Derived()); });
+  void Register(const std::string& id = Derived::kId) {
+    Register(id, [] { return std::make_unique<Derived>(); });
   }
 
   bool Contains(const std::string& id) const {

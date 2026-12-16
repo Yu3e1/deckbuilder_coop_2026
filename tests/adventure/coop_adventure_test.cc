@@ -368,7 +368,7 @@ TEST(CoopRun_WholeRunCanBeWonTogether) {
   for (std::size_t i = 0; i < 4; ++i) {
     EXPECT_EQ(party->run(i)->phase(), RunPhase::kVictory);
     // 每个人都走完了两章，一路上各自攒了牌和遗物。
-    EXPECT_EQ(party->run(i)->chapter_index(), 1u);
+    EXPECT_EQ(party->run(i)->chapter_index(), 2u);
     EXPECT_TRUE(party->run(i)->state().deck_ids().size() > 10u);
   }
 }

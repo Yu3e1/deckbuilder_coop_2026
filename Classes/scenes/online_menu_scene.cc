@@ -318,7 +318,7 @@ void OnlineMenuScene::JoinRoom() {
   try {
     // 最多等 3 秒，期间界面不会刷新。
     context.session = OnlineSession::CreateGuest(
-        TcpChannel::Connect(address_, kDefaultPort), room_code_);
+        TcpChannel::ConnectWithRetry(address_, kDefaultPort), room_code_);
   } catch (const NetworkError& error) {
     ShowError(std::string("加入失败：") + error.what());
     return;

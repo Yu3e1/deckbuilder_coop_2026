@@ -2,6 +2,7 @@
 
 #include "core/battle/battle_context.h"
 #include "core/card/card.h"
+#include "core/character/characters.h"
 #include "core/character/player_character.h"
 #include "core/enemy/enemy.h"
 
@@ -322,6 +323,186 @@ void VermilionBrush::OnGlyphCompleted(BattleContext& ctx,
   }
   ctx.NoteRelicTriggered(owner, name());
   ctx.DealDamage(owner, *target, kDamage);
+}
+
+std::vector<std::string> SignatureRelicIds() {
+  return {TortoiseStone::kId, CloudClasp::kId, EchoStone::kId,
+          CeladonCup::kId, AntidotePouch::kId, JadeMortar::kId,
+          WhiteJadeSeal::kId, RedSealPaste::kId, SealCase::kId,
+          EverlastingWick::kId, LampShade::kId, NightFlint::kId};
+}
+
+constexpr char TortoiseStone::kId[];
+
+TortoiseStone::TortoiseStone()
+    : Relic(kId, "玄武砚", "砚卫专属：回合结束时有至少 10 点护盾，下回合多抽 1 张牌。",
+            Inkguard::kId) {}
+
+void TortoiseStone::OnTurnEnd(
+    BattleContext& ctx, PlayerCharacter& owner) {
+  if (owner.block() < 10) return;
+  ctx.NoteRelicTriggered(owner, name());
+  ctx.AddStatus(owner, StatusType::kNextTurnDraw, 1);
+}
+
+constexpr char CloudClasp::kId[];
+
+CloudClasp::CloudClasp()
+    : Relic(kId, "云纹扣", "砚卫专属：回合开始时若仍有护盾，再获得 2 点护盾。",
+            Inkguard::kId) {}
+
+void CloudClasp::OnTurnStart(
+    BattleContext& ctx, PlayerCharacter& owner) {
+  if (owner.block() == 0) return;
+  ctx.NoteRelicTriggered(owner, name());
+  ctx.GainBlock(owner, 2);
+}
+
+constexpr char EchoStone::kId[];
+
+EchoStone::EchoStone()
+    : Relic(kId, "叩玉", "砚卫专属：每回合首次在有至少 8 点护盾时用攻击牌命中存活目标，追击 3 点。",
+            Inkguard::kId) {}
+
+void EchoStone::OnCardPlayed(
+    BattleContext& ctx, PlayerCharacter& owner,
+    const Card& card, Enemy* target) {
+  if (owner.block() < 8 || card.type() != CardType::kAttack ||
+      !target || !target->IsAlive() || last_turn_ == ctx.turn_number()) return;
+  last_turn_ = ctx.turn_number();
+  ctx.NoteRelicTriggered(owner, name());
+  ctx.DealDamage(owner, *target, 3);
+}
+
+constexpr char CeladonCup::kId[];
+
+CeladonCup::CeladonCup()
+    : Relic(kId, "青瓷毒盏", "蚀师专属：每场战斗第一次施毒时，给该目标额外施加 2 层中毒。",
+            Blightscribe::kId) {}
+
+int CeladonCup::BonusPoison(
+    BattleContext& ctx, PlayerCharacter& owner) {
+  if (used_) return 0;
+  used_ = true;
+  ctx.NoteRelicTriggered(owner, name());
+  return 2;
+}
+
+constexpr char AntidotePouch::kId[];
+
+AntidotePouch::AntidotePouch()
+    : Relic(kId, "药囊", "蚀师专属：中毒的敌人倒下时，回复 1 点生命。",
+            Blightscribe::kId) {}
+
+void AntidotePouch::OnEnemyDied(
+    BattleContext& ctx, PlayerCharacter& owner,
+    const Enemy& enemy) {
+  if (enemy.GetStatus(StatusType::kPoison) <= 0) return;
+  ctx.NoteRelicTriggered(owner, name());
+  ctx.Heal(owner, 1);
+}
+
+constexpr char JadeMortar::kId[];
+
+JadeMortar::JadeMortar()
+    : Relic(kId, "碧玉杵", "蚀师专属：回合结束时，场上有中毒的敌人就获得 2 点护盾。",
+            Blightscribe::kId) {}
+
+void JadeMortar::OnTurnEnd(
+    BattleContext& ctx, PlayerCharacter& owner) {
+  bool poisoned = false;
+  for (const auto* enemy : ctx.AliveEnemies()) {
+    if (enemy->GetStatus(StatusType::kPoison) > 0) poisoned = true;
+  }
+  if (!poisoned) return;
+  ctx.NoteRelicTriggered(owner, name());
+  ctx.GainBlock(owner, 2);
+}
+
+constexpr char WhiteJadeSeal::kId[];
+
+WhiteJadeSeal::WhiteJadeSeal()
+    : Relic(kId, "白玉印", "刻印师专属：每场战斗全队首次成字时，自己回复 1 点能量。",
+            SealCarver::kId) {}
+
+void WhiteJadeSeal::OnGlyphCompleted(
+    BattleContext& ctx, PlayerCharacter& owner) {
+  if (used_) return;
+  used_ = true;
+  ctx.NoteRelicTriggered(owner, name());
+  ctx.GainEnergy(owner, 1);
+}
+
+constexpr char RedSealPaste::kId[];
+
+RedSealPaste::RedSealPaste()
+    : Relic(kId, "丹砂泥", "刻印师专属：每场战斗全队每成两个字，对所有敌人造成 3 点伤害。",
+            SealCarver::kId) {}
+
+void RedSealPaste::OnGlyphCompleted(
+    BattleContext& ctx, PlayerCharacter& owner) {
+  if (++glyphs_ % 2 != 0) return;
+  ctx.NoteRelicTriggered(owner, name());
+  for (auto* enemy : ctx.AliveEnemies()) ctx.DealDamage(owner, *enemy, 3);
+}
+
+constexpr char SealCase::kId[];
+
+SealCase::SealCase()
+    : Relic(kId, "印匣", "刻印师专属：每回合首次成字时，下一回合多抽 1 张牌。",
+            SealCarver::kId) {}
+
+void SealCase::OnGlyphCompleted(
+    BattleContext& ctx, PlayerCharacter& owner) {
+  if (last_turn_ == ctx.turn_number()) return;
+  last_turn_ = ctx.turn_number();
+  ctx.NoteRelicTriggered(owner, name());
+  ctx.AddStatus(owner, StatusType::kNextTurnDraw, 1);
+}
+
+constexpr char EverlastingWick::kId[];
+
+EverlastingWick::EverlastingWick()
+    : Relic(kId, "长明灯芯", "执灯人专属：每回合打出第 4 张牌后，获得 3 点护盾。",
+            LanternKeeper::kId) {}
+
+void EverlastingWick::OnCardPlayed(
+    BattleContext& ctx, PlayerCharacter& owner,
+    const Card& /*card*/, Enemy* /*target*/) {
+  if (owner.cards_played_this_turn() != 4) return;
+  ctx.NoteRelicTriggered(owner, name());
+  ctx.GainBlock(owner, 3);
+}
+
+constexpr char LampShade::kId[];
+
+LampShade::LampShade()
+    : Relic(kId, "纱灯罩", "执灯人专属：每回合首次打出 0 费牌后，获得 2 点护盾。",
+            LanternKeeper::kId) {}
+
+void LampShade::OnCardPlayed(
+    BattleContext& ctx, PlayerCharacter& owner,
+    const Card& card, Enemy* /*target*/) {
+  if (card.cost() != 0 || last_turn_ == ctx.turn_number()) return;
+  last_turn_ = ctx.turn_number();
+  ctx.NoteRelicTriggered(owner, name());
+  ctx.GainBlock(owner, 2);
+}
+
+constexpr char NightFlint::kId[];
+
+NightFlint::NightFlint()
+    : Relic(kId, "夜火石", "执灯人专属：每回合打出第 5 张牌后，对随机一个敌人造成 5 点伤害。",
+            LanternKeeper::kId) {}
+
+void NightFlint::OnCardPlayed(
+    BattleContext& ctx, PlayerCharacter& owner,
+    const Card& /*card*/, Enemy* /*target*/) {
+  if (owner.cards_played_this_turn() != 5) return;
+  auto* enemy = ctx.RandomAliveEnemy();
+  if (!enemy) return;
+  ctx.NoteRelicTriggered(owner, name());
+  ctx.DealDamage(owner, *enemy, 5);
 }
 
 }  // namespace deckbuilder

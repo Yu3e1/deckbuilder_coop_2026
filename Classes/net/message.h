@@ -38,7 +38,11 @@ namespace deckbuilder {
 // 冒险：主机发 kAdventureStart（种子和每个人的角色）、kAdventureEnter
 // （全队进了哪个节点）、kAdventureState（队伍状态）；客机发 kAdventureVote
 // （投票选路）和 kAdventureOp（自己选了哪张奖励牌、买了什么……）。
-constexpr int kProtocolVersion = 10;
+// 版本 11：临时断线续传、地图存档与第三章。
+// 版本 12：新增执灯人、衔月鲤和本回合出牌数。
+// 版本 13：双方都需要认识角色专属卡牌和遗物的 id。
+// 版本 14：支持在战后预览流派，主机同步本人的奖励候选。
+constexpr int kProtocolVersion = 14;
 // 一场联机战斗至少要几个人。
 constexpr int kMinOnlinePlayers = 2;
 // 房间号是这么多位数字。
@@ -69,6 +73,7 @@ enum class MessageType : std::uint8_t {
   kAdventureEnter,  // 主机 → 客机：投票定了，全队进这个节点
   // 客机 → 主机：我做了一件只影响自己的事（选奖励、休整、奇遇、买东西）。
   kAdventureOp,
+  kLink,  // 续传通道的序号、累计确认及消息正文
 };
 
 // 上表里的「主机」指运行战斗规则的一方：房主的游戏，或者独立服务器。
@@ -102,6 +107,8 @@ struct LobbyState {
 struct Message {
   MessageType type = MessageType::kHello;
 
+  int serial = 0;
+  int ack = 0;
   int protocol_version = kProtocolVersion;  // kHello
   // kHello：想进的房间号，空着表示「随便给我开一间」。
   // kWelcome：实际进的房间号；房主开的房间没有房间号，是空的。

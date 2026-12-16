@@ -105,6 +105,7 @@ RunSave AdventureRun::Save() const {
   save.rng_draws = rng_draws_;
   save.seen_event_ids = seen_event_ids_;
   save.battles_won = battles_won_;
+  save.build_index = build_index_;
   return save;
 }
 
@@ -126,7 +127,8 @@ std::unique_ptr<AdventureRun> AdventureRun::Restore(
 }
 
 bool AdventureRun::ApplySave(const RunSave& save) {
-  if (save.difficulty != difficulty_ ||
+  if (save.build_index >= build_paths().size() ||
+      save.difficulty != difficulty_ ||
       save.chapter_index >= chapters_.size() || save.battles_won < 0) {
     return false;
   }
@@ -161,6 +163,7 @@ bool AdventureRun::ApplySave(const RunSave& save) {
   current_ = last;
   seen_event_ids_ = save.seen_event_ids;
   battles_won_ = save.battles_won;
+  build_index_ = save.build_index;
   rng_.seed(seed_);
   rng_.discard(save.rng_draws);
   rng_draws_ = save.rng_draws;
@@ -227,14 +230,27 @@ std::unique_ptr<Battle> AdventureRun::CreateBattle() {
   // 每场战斗从这一局的随机数里取一个种子：整局的种子相同，
   // 每场战斗的洗牌也相同。
   const std::uint32_t battle_seed = NextRandom();
+  return content_.CreateBattle({state_.ToPlayerSetup()}, current_->EnemyIds(),
+                               battle_seed, CurrentBattleTuning());
+}
+
+BattleTuning AdventureRun::CurrentBattleTuning() const {
+  if (phase_ != RunPhase::kInBattle || !current_) {
+    throw std::logic_error("battle tuning requested outside combat");
+  }
   BattleTuning tuning;
   tuning.enemy_hp_percent = rules_.enemy_hp_percent;
   if (current_->type() == NodeType::kElite ||
       current_->type() == NodeType::kBoss) {
+    // 精英与首领逐章加压，普通战不变。
+    const int bonus = 10 + 6 * static_cast<int>(chapter_index_);
+    tuning.enemy_hp_percent = tuning.enemy_hp_percent * (100 + bonus) / 100;
     tuning.enemy_strength = rules_.elite_strength;
+    if (chapter_index_ == 2 && current_->type() == NodeType::kBoss) {
+      ++tuning.enemy_strength;
+    }
   }
-  return content_.CreateBattle({state_.ToPlayerSetup()}, current_->EnemyIds(),
-                               battle_seed, tuning);
+  return tuning;
 }
 
 bool AdventureRun::CompleteBattle(const BattleSnapshot& final_snapshot,
@@ -308,7 +324,8 @@ void AdventureRun::FinishCurrentNode() {
 
 void AdventureRun::ContinueAfterRelics() {
   if (current_->HasBattle()) {
-    reward_choices_ = PickRewardCards(current_->RareCardPercent());
+    original_rewards_ = PickRewardCards(current_->RareCardPercent());
+    RefreshRewards();
     phase_ = RunPhase::kChoosingReward;
   } else {
     ReturnToMap();
@@ -335,7 +352,7 @@ void AdventureRun::ReturnToMap() {
 
 // ---- 墨丸 ----
 
-std::uint32_t AdventureRun::ItemRoll(std::uint32_t salt) const {
+std::uint32_t AdventureRun::NodeRoll(std::uint32_t salt) const {
   // 把几个数搅在一起的整数散列（乘一个大奇数再异或移位，重复几遍）。
   std::uint32_t x = seed_;
   x ^= 0x9E3779B9u * static_cast<std::uint32_t>(chapter_index_ + 1);
@@ -352,14 +369,14 @@ std::uint32_t AdventureRun::ItemRoll(std::uint32_t salt) const {
 void AdventureRun::MaybeDropItem() {
   const bool always = current_->type() == NodeType::kElite ||
                       current_->type() == NodeType::kBoss;
-  if (!always && static_cast<int>(ItemRoll(0) % 100) >= kBattleItemPercent) {
+  if (!always && static_cast<int>(NodeRoll(0) % 100) >= kBattleItemPercent) {
     return;
   }
   const std::vector<std::string>& ids = content_.item_ids();
   if (ids.empty()) {
     return;
   }
-  GrantItem(ids[ItemRoll(1) % ids.size()]);
+  GrantItem(ids[NodeRoll(1) % ids.size()]);
 }
 
 void AdventureRun::GrantItem(const std::string& item_id) {
@@ -391,7 +408,8 @@ void AdventureRun::AppendMessage(const std::string& line) {
 std::vector<std::string> AdventureRun::UnownedRelicIds() const {
   std::vector<std::string> unowned;
   for (const std::string& relic_id : map().relic_pool_ids()) {
-    if (!state_.HasRelic(relic_id)) {
+    if (!state_.HasRelic(relic_id) &&
+        content_.CreateRelic(relic_id)->CanEquip(state_.character_id())) {
       unowned.push_back(relic_id);
     }
   }
@@ -410,6 +428,22 @@ bool AdventureRun::ChooseRelic(std::size_t index) {
   return Done(RunOpType::kChooseRelic, index);
 }
 
+void AdventureRun::RefreshRewards() {
+  // 0、1 和 10 起的编号用于墨丸，流派另用 100 起的编号。
+  const auto roll = NodeRoll(100 + static_cast<std::uint32_t>(build_index_));
+  reward_choices_ = build_path().Offer(original_rewards_, content_.cards(), roll);
+}
+
+bool AdventureRun::SelectBuildPath(std::size_t index) {
+  if (phase_ != RunPhase::kChoosingReward || index >= build_paths().size()) {
+    return false;
+  }
+  if (index == build_index_) return true;
+  build_index_ = index;
+  RefreshRewards();
+  return Done(RunOpType::kSelectBuildPath, index);
+}
+
 bool AdventureRun::ChooseReward(std::size_t index) {
   if (phase_ != RunPhase::kChoosingReward || index >= reward_choices_.size()) {
     return false;
@@ -417,6 +451,7 @@ bool AdventureRun::ChooseReward(std::size_t index) {
   const std::string card_id = reward_choices_[index];
   state_.AddCard(card_id);
   last_message_ = "【" + content_.cards().Get(card_id).name() + "】加入了牌组";
+  original_rewards_.clear();
   reward_choices_.clear();
   ReturnToMap();
   return Done(RunOpType::kChooseReward, index);
@@ -427,6 +462,7 @@ bool AdventureRun::SkipReward() {
     return false;
   }
   last_message_ = "没有拿牌";
+  original_rewards_.clear();
   reward_choices_.clear();
   ReturnToMap();
   return Done(RunOpType::kSkipReward);
@@ -660,11 +696,11 @@ ShopStock AdventureRun::GenerateShop() {
     item.price = kRelicPrice;
     stock.relics.push_back(item);
   }
-  // 墨丸：从全部墨丸里挑几种不一样的（用墨丸专用的随机数，见 ItemRoll）。
+  // 墨丸：从全部墨丸里挑几种不一样的（用节点的独立随机数，见 NodeRoll）。
   std::vector<std::string> pills = content_.item_ids();
   for (std::size_t i = 0; i < kShopItems && !pills.empty(); ++i) {
     const std::size_t pick =
-        ItemRoll(static_cast<std::uint32_t>(10 + i)) % pills.size();
+        NodeRoll(static_cast<std::uint32_t>(10 + i)) % pills.size();
     ShopItem item;
     item.id = pills[pick];
     item.price = kItemPrice;
@@ -755,6 +791,8 @@ bool AdventureRun::Apply(const RunOp& op) {
   switch (op.type) {
     case RunOpType::kChooseRelic:
       return ChooseRelic(index);
+    case RunOpType::kSelectBuildPath:
+      return SelectBuildPath(index);
     case RunOpType::kChooseReward:
       return ChooseReward(index);
     case RunOpType::kSkipReward:

@@ -118,16 +118,24 @@ class Battle final : private BattleContext {
   PlayerCharacter& AllyOf(PlayerCharacter& player) override;
   Enemy* RandomAliveEnemy() override;
 
-  // ---- 回合流程 ----
-  void BeginPlayerPhase();
-  void RunEnemyPhase();
+  // ---- 命令校验和执行（battle_commands.cc）----
+  // 效果接收基类指针；遗物只关心这次是否指定了单个敌人。
+  struct ActionTarget {
+    Combatant* unit = nullptr;
+    Enemy* enemy = nullptr;
+    std::string name;  // 日志省略自己、群体和无目标。
+  };
+  RejectReason ValidatePass(std::size_t player_index, int target_index) const;
+  RejectReason ValidateTarget(TargetType type, std::size_t player_index,
+                              int target_index) const;
+  ActionTarget SelectTarget(const Command& command, TargetType type);
+  void ClearAllySelection();
   void PlayCard(const Command& command);
   void PassCard(const Command& command);
   // 用掉一颗墨丸：不花能量，不算出牌，不带笔画，不触发遗物。
   void UseItem(const Command& command);
   // 敌人下标是不是指向一个还活着的敌人。
   bool IsAliveEnemyIndex(int index) const;
-  void EndTurn(PlayerIndex player);
   // player_index 的存活队友里当前生命最少的一名（相同时取编号小的），
   // 没有存活的队友时返回 -1。
   int DefaultTeammateIndex(std::size_t player_index) const;
@@ -136,6 +144,11 @@ class Battle final : private BattleContext {
   // 没有队友可选时返回 -1，指定得不对时返回 kBadTeammate。
   int ResolveTeammate(std::size_t player_index, int target_index) const;
   static constexpr int kBadTeammate = -2;
+
+  // ---- 回合流程 ----
+  void BeginPlayerPhase();
+  void RunEnemyPhase();
+  void EndTurn(PlayerIndex player);
 
   // ---- 成字 ----
   // writer 写一笔：any_stroke 为 false 时只有 stroke 正好是该写的那一笔才
@@ -146,7 +159,6 @@ class Battle final : private BattleContext {
   StrokeCounts AvailableStrokes() const;
   // 把字帖现在的字写进日志。skipped：是不是因为搁笔换的。
   void LogCurrentGlyph(bool skipped);
-  GlyphSnapshot DescribeGlyph(const Glyph* glyph) const;
   // 单位自己的回合开始：先结算中毒，再清护盾，最后纸裂减 1 层。
   void StartOfTurnUpkeep(Combatant& unit);
   // 检查是否有一方全灭，是则切换到结束阶段并返回 true。
@@ -156,6 +168,12 @@ class Battle final : private BattleContext {
   // 某单位刚刚受到伤害后调用：如果它因此倒下，记录下来；倒下的是敌人时
   // 再触发它的 OnDeath 和各玩家遗物的「敌人倒下」钩子。
   void HandleDeath(Combatant& unit);
+
+  // ---- 只读快照（battle_snapshot.cc）----
+  PlayerSnapshot DescribePlayer(std::size_t index) const;
+  EnemySnapshot DescribeEnemy(const Enemy& enemy) const;
+  GlyphSnapshot DescribeGlyph(const Glyph* glyph) const;
+
   // 敌人此刻实际会打出的每段伤害，界面和日志预告用（规则见 EnemySnapshot）。
   int PreviewIntentDamage(const Enemy& enemy) const;
   // 把敌人的意图写成一行日志。

@@ -32,7 +32,7 @@ class PlainHero : public PlayerCharacter {
   std::string MechanicDescription() const override { return ""; }
 };
 
-// 回合开始时保留一半护盾，等同砚卫的「凝墨」。
+// 用固定的半盾规则单独测试基类的虚函数调用，不依赖正式角色的数值。
 class HalfBlockHero : public PlainHero {
  public:
   HalfBlockHero() : PlainHero("守卫", 50) {}
