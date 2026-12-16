@@ -2,7 +2,9 @@
 #ifndef CLASSES_CORE_EFFECT_EFFECT_H_
 #define CLASSES_CORE_EFFECT_EFFECT_H_
 
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace deckbuilder {
 
@@ -11,7 +13,7 @@ class Combatant;
 class PlayerCharacter;
 
 // 一张牌由若干个 Effect 组合而成（组合优于继承）：
-// 例如「淬毒」= 伤害效果(3) + 中毒效果(3)。
+// 例如「压纸」= 伤害效果(4) + 护盾效果(4)。
 // 新增一种结算方式时只需要新增一个 Effect 子类，Card 和 Battle 不用改。
 //
 // Effect 对象没有状态，只保存数值参数，所以 Apply 是 const：
@@ -33,6 +35,13 @@ class Effect {
   // 这样数值和文字不会对不上。
   virtual std::string Describe() const = 0;
 };
+
+// 一张牌或一个字拥有自己的效果列表，按放入的先后顺序结算。
+using EffectList = std::vector<std::unique_ptr<Effect>>;
+
+// 当前内容表中常见的组合是一个或两个效果。空列表直接写 EffectList{}。
+EffectList Effects(std::unique_ptr<Effect> first,
+                   std::unique_ptr<Effect> second = nullptr);
 
 }  // namespace deckbuilder
 

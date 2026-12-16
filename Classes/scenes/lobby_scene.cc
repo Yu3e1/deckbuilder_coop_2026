@@ -22,9 +22,9 @@ namespace {
 
 const cocos2d::Color3B kPanelColor(47, 43, 39);
 const cocos2d::Color3B kOptionColor(58, 52, 46);
-const cocos2d::Color3B kSelectedColor(160, 112, 36);
+const cocos2d::Color3B kSelectedColor(113, 53, 36);
 // 「冒险」那个选项没选中时的颜色，和练习战区分开。
-const cocos2d::Color3B kAdventureColor(110, 58, 46);
+const cocos2d::Color3B kAdventureColor(49, 78, 72);
 const cocos2d::Color3B kDimText(172, 164, 150);
 const cocos2d::Color3B kReadyText(130, 220, 140);
 // 位置上角色头像外面那圈边：准备好了是绿的，没准备是泥金色。
@@ -35,7 +35,7 @@ const cocos2d::Color3B kEmptySeatColor(36, 33, 30);
 const cocos2d::Color3B kGoldText(240, 210, 110);
 
 // 四个位置排成一行。
-constexpr float kSeatWidth = 278.0f;
+constexpr float kSeatWidth = kChoiceWidth;
 constexpr float kSeatHeight = 120.0f;
 constexpr float kSeatGap = 16.0f;
 
@@ -261,27 +261,25 @@ void LobbyScene::Refresh() {
     const std::unique_ptr<PlayerCharacter> character =
         content.CreateCharacter(character_id);
     cocos2d::ui::Layout* panel =
-        MakePanel(cocos2d::Size(570.0f, 130.0f),
+        MakePanel(cocos2d::Size(kSeatWidth, 130.0f),
                   character_id == my_character ? kSelectedColor : kOptionColor);
     panel->setPosition(
-        cocos2d::Vec2(60.0f + static_cast<float>(i) * 590.0f, 325.0f));
+        cocos2d::Vec2(60.0f + static_cast<float>(i) * kChoiceStep, 325.0f));
 
-    auto* name = MakeLabel(
-        character->name() + "    生命 " + std::to_string(character->max_hp()),
-        26.0f);
-    name->setPosition(20.0f, 86.0f);
+    auto* portrait = MakeUnitIcon(character->name(), 50.0f, kWaitingRim);
+    portrait->setPosition(14, 69);
+    panel->addChild(portrait);
+    auto* name = MakeTitle(character->name(), 24.0f);
+    name->setPosition(76, 78);
     panel->addChild(name);
-
-    cocos2d::Sprite* art = MakeUnitArt(character->name(), 124.0f);
-    if (art != nullptr) {
-      art->setPosition(570.0f - 62.0f, 3.0f);
-      panel->addChild(art);
-    }
-    auto* mechanic = MakeLabel(character->MechanicDescription(), 18.0f,
-                               cocos2d::Color3B::WHITE,
-                               art != nullptr ? 430.0f : 530.0f);
+    auto* hp = MakeLabel("生命 " + std::to_string(character->max_hp()),
+                         17.0f, kGoldText);
+    hp->setPosition(188, 82);
+    panel->addChild(hp);
+    auto* mechanic = MakeLabel(character->MechanicDescription(), 16.0f,
+                               cocos2d::Color3B::WHITE, kSeatWidth - 28);
     mechanic->setAnchorPoint(cocos2d::Vec2::ANCHOR_TOP_LEFT);
-    mechanic->setPosition(20.0f, 76.0f);
+    mechanic->setPosition(14, 62);
     panel->addChild(mechanic);
 
     if (in_room) {
@@ -310,7 +308,7 @@ void LobbyScene::Refresh() {
   auto* encounter_title = MakeLabel(encounter_text, 20.0f, kDimText);
   encounter_title->setPosition(60.0f, 286.0f);
   dynamic_layer_->addChild(encounter_title);
-  // 第一个是联机冒险，后面是一场一场的练习战。一行四个，和上面的位置对齐。
+  // 第一个是联机冒险，后面是一场一场的练习战。共九项，分两行显示。
   struct Option {
     std::string id;
     std::string name;
@@ -329,15 +327,15 @@ void LobbyScene::Refresh() {
       color = kAdventureColor;
     }
     cocos2d::ui::Layout* button = MakeButton(
-        options[i].name, cocos2d::Size(kSeatWidth, 44.0f), color,
+        options[i].name, cocos2d::Size(220.0f, 44.0f), color,
         [session, encounter_id, can_choose] {
           if (can_choose) {
             session->SelectEncounter(encounter_id);
           }
         });
     button->setPosition(cocos2d::Vec2(
-        60.0f + static_cast<float>(i % 4) * (kSeatWidth + kSeatGap),
-        230.0f - static_cast<float>(i / 4) * 52.0f));
+        60.0f + static_cast<float>(i % 5) * 235.0f,
+        230.0f - static_cast<float>(i / 5) * 52.0f));
     dynamic_layer_->addChild(button);
   }
 

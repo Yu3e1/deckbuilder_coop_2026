@@ -312,4 +312,59 @@ void AbyssShade::PerformSpecial(BattleContext& ctx) {
   }
 }
 
+constexpr char MoonCarp::kId[];
+constexpr int MoonCarp::kMaxHp;
+constexpr int MoonCarp::kBreakAt;
+
+MoonCarp::MoonCarp() : Enemy(kId, "衔月鲤", kMaxHp) {}
+
+Intent MoonCarp::ChooseIntent(const BattleContext& ctx) {
+  const bool low = hp() * 2 <= max_hp();
+  switch (actions_taken() % 3) {
+    case 0:
+      return Special("衔月", "一人本回合出满 4 张牌可打断，否则获得 12 护盾和 2 蓄力");
+    case 1:
+      return Attack("回澜", low ? 13 : 10, kNoTarget);
+    default:
+      return Attack("碎月", low ? 10 : 8, PickAttackTarget(ctx), 2);
+  }
+}
+
+void MoonCarp::PerformSpecial(BattleContext& ctx) {
+  // 「衔月」按个人计数，不能把几名队员打出的牌相加。
+  for (const auto* player : ctx.AlivePlayers()) {
+    if (player->cards_played_this_turn() >= kBreakAt) return;
+  }
+  ctx.GainBlock(*this, 12);
+  ctx.AddStatus(*this, StatusType::kStrength, 2);
+}
+
+constexpr char SlipMaster::kId[];
+constexpr int SlipMaster::kMaxHp;
+
+SlipMaster::SlipMaster() : Enemy(kId, "错简之主", kMaxHp) {}
+
+Intent SlipMaster::ChooseIntent(const BattleContext& ctx) {
+  deciphered_ = false;
+  const bool enraged = hp() * 2 <= max_hp();
+  // 行动次数只由 Enemy::Act 更新。预告下一招时不推进回合。
+  switch (actions_taken() % 3) {
+    case 0:
+      return Special("封简", "本回合成字可破印，否则首领获得 18 护盾和 2 蓄力");
+    case 1:
+      return Attack("散简", enraged ? 17 : 12, kNoTarget);
+    default:
+      return Debuff("断编", enraged ? 26 : 19, StatusType::kFracture, 1,
+                    PickAttackTarget(ctx));
+  }
+}
+
+void SlipMaster::PerformSpecial(BattleContext& ctx) {
+  // 只有「封简」是特殊招式，另外两招由 Enemy 统一结算。
+  if (!deciphered_) {
+    ctx.GainBlock(*this, 18);
+    ctx.AddStatus(*this, StatusType::kStrength, 2);
+  }
+}
+
 }  // namespace deckbuilder

@@ -5,6 +5,8 @@
 
 namespace deckbuilder {
 
+void Combatant::OnTeamGlyph(BattleContext&, int) {}
+
 Combatant::Combatant(std::string name, int max_hp)
     : name_(std::move(name)), max_hp_(max_hp), hp_(max_hp) {}
 

@@ -19,15 +19,15 @@ namespace deckbuilder {
 namespace {
 
 const cocos2d::Color3B kOptionColor(58, 52, 46);
-const cocos2d::Color3B kSelectedColor(160, 112, 36);
+const cocos2d::Color3B kSelectedColor(113, 53, 36);
 const cocos2d::Color3B kDimText(172, 164, 150);
 
 const cocos2d::Color3B kGoldText(232, 196, 110);
 
 const char kChapterIntro[] =
-    "一共两章，每章八层，地图每一局都不一样。路上有战斗、精英、休整、宝箱，"
-    "还有「奇遇」和用墨锭买东西的「墨坊」。每场战斗后从三张牌里选一张加入"
-    "牌组；休整时可以回血，也可以把一张牌精修成加强版。生命不会在战斗之间"
+    "一共三章，每章八层，地图每一局都不一样。路上有战斗、精英、休整、宝箱，"
+    "还有「奇遇」和用墨锭买东西的「墨坊」。战后可切换流派，从三张牌里选一张加入"
+    "牌组。休整时可以回血，也可以把一张牌精修成加强版。生命不会在战斗之间"
     "回满。回到地图时自动存档，关掉游戏下次可以接着走。";
 
 }  // namespace
@@ -45,7 +45,7 @@ bool AdventureSetupScene::init() {
   addChild(title);
 
   auto* chapter =
-      MakeLabel("蚀墨书阁 → 墨渊", 24.0f, cocos2d::Color3B(240, 210, 110));
+      MakeLabel("蚀墨书阁 → 墨渊 → 错简天阁", 24.0f, cocos2d::Color3B(240, 210, 110));
   chapter->setPosition(260.0f, 648.0f);
   addChild(chapter);
 
@@ -53,7 +53,7 @@ bool AdventureSetupScene::init() {
   character_title->setPosition(60.0f, 588.0f);
   addChild(character_title);
 
-  const cocos2d::Size character_size(560.0f, 250.0f);
+  const cocos2d::Size character_size(kChoiceWidth, 250.0f);
   for (std::size_t i = 0; i < content.character_ids().size(); ++i) {
     // 临时创建一个角色对象，只为读取名字、生命、机制说明和初始牌组。
     const std::unique_ptr<PlayerCharacter> character =
@@ -61,41 +61,21 @@ bool AdventureSetupScene::init() {
 
     cocos2d::ui::Layout* panel = MakePanel(character_size, kOptionColor);
     panel->setPosition(
-        cocos2d::Vec2(60.0f + static_cast<float>(i) * 600.0f, 322.0f));
+        cocos2d::Vec2(60.0f + static_cast<float>(i) * kChoiceStep, 322.0f));
     panel->setTouchEnabled(true);
     panel->addClickEventListener([this, i](cocos2d::Ref* /*sender*/) {
       selected_character_ = i;
       RefreshSelection();
     });
 
-    auto* name = MakeLabel(character->name(), 32.0f);
-    name->setPosition(20.0f, 195.0f);
-    panel->addChild(name);
-
-    auto* hp = MakeLabel("生命 " + std::to_string(character->max_hp()), 20.0f,
-                         cocos2d::Color3B(220, 120, 120));
-    hp->setPosition(20.0f, 160.0f);
-    panel->addChild(hp);
-
-    // 右边是角色的人物图，文字只占左边。
-    cocos2d::Sprite* art = MakeUnitArt(character->name(), 240.0f);
-    if (art != nullptr) {
-      art->setPosition(character_size.width - 104.0f, 6.0f);
-      panel->addChild(art);
-    }
-    const float text_width = art != nullptr ? 344.0f : 520.0f;
-
-    auto* mechanic = MakeLabel(character->MechanicDescription(), 20.0f,
-                               cocos2d::Color3B::WHITE, text_width);
-    mechanic->setAnchorPoint(cocos2d::Vec2::ANCHOR_TOP_LEFT);
-    mechanic->setPosition(20.0f, 148.0f);
-    panel->addChild(mechanic);
+    DrawCharacterChoice(panel, *character);
 
     auto* deck = MakeLabel(
-        "初始牌组：" + SummarizeCards(character->StarterDeckIds(), "、"), 17.0f,
-        cocos2d::Color3B(200, 190, 140), text_width);
+        "初始牌组：" + SummarizeCards(character->StarterDeckIds(), "、", 2),
+        15.0f,
+        cocos2d::Color3B(232, 213, 163), kChoiceWidth - 32);
     deck->setAnchorPoint(cocos2d::Vec2::ANCHOR_TOP_LEFT);
-    deck->setPosition(20.0f, 76.0f);
+    deck->setPosition(16.0f, 54.0f);
     panel->addChild(deck);
 
     addChild(panel);
@@ -138,8 +118,7 @@ bool AdventureSetupScene::init() {
   addChild(clear_seed);
 
   auto* seed_tip = MakeLabel(
-      "用键盘输入数字，不填就随机。种子相同时，地图、奖励和洗牌都一样，"
-      "可以把一局重新打一遍。",
+      "用键盘输入数字，留空则随机。第二章首领由种子决定，奇数为衔月鲤，偶数为渊影。",
       14.0f, kDimText, 640.0f);
   seed_tip->setAnchorPoint(cocos2d::Vec2::ANCHOR_TOP_LEFT);
   seed_tip->setPosition(300.0f, 60.0f);

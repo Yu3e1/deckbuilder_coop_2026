@@ -45,6 +45,13 @@ cocos2d::Node* MakeBackdrop();
 cocos2d::ui::Layout* MakePanel(const cocos2d::Size& size,
                                const cocos2d::Color3B& color);
 
+// 四列角色栏和练习对手栏共用一套尺寸。
+constexpr float kChoiceWidth = 278.0f;
+constexpr float kChoiceStep = 294.0f;
+class PlayerCharacter;
+void DrawCharacterChoice(cocos2d::ui::Layout* panel,
+                         const PlayerCharacter& character);
+
 // 创建一个可以点击的按钮，文字居中，带一圈内框。
 cocos2d::ui::Layout* MakeButton(const std::string& text,
                                 const cocos2d::Size& size,
@@ -61,6 +68,10 @@ cocos2d::DrawNode* MakeRoundedBox(
     const cocos2d::Size& size, float radius, const cocos2d::Color4F& fill,
     float border_width = 0.0f,
     const cocos2d::Color4F& border = cocos2d::Color4F::BLACK);
+
+// 同一张透明图集里的玉石和宣纸，返回的精灵以中心为锚点。
+enum class JadePart { Orb, Paper };
+cocos2d::Sprite* MakeJadePart(JadePart part, const cocos2d::Size& size);
 
 // 朱红的方印，里面一个白字或数字：牌的费用用它。锚点在左下角。
 cocos2d::Node* MakeSeal(const std::string& text, float side,

@@ -12,7 +12,7 @@
 
 namespace deckbuilder {
 
-// 牌面上除了效果之外的特殊规则。多数牌三项都是默认值。
+// 牌面上除了效果之外的特殊规则。多数牌使用默认值。
 struct CardTraits {
   // 消耗：打出后不进弃牌堆，这场战斗里不会再抽到。
   bool exhaust = false;
@@ -20,6 +20,8 @@ struct CardTraits {
   bool unplayable = false;
   // 回合结束时如果还在手牌里，持有者失去这么多生命（废牌「墨渍」）。
   int end_turn_hp_loss = 0;
+  // 有专属标记的卡牌在奖励和单人试牌界面显示所属角色。
+  std::string signature;
 };
 
 // 一张牌的定义：基本数据 + 一组效果。创建后不可修改。
@@ -30,7 +32,7 @@ struct CardTraits {
 class Card {
  public:
   Card(std::string id, std::string name, int cost, CardType type,
-       TargetType target_type, std::vector<std::unique_ptr<Effect>> effects,
+       TargetType target_type, EffectList effects,
        CardRarity rarity = CardRarity::kStarter, CardTraits traits = {},
        std::string upgrade_id = "", Stroke stroke = Stroke::kNone);
 
@@ -63,7 +65,7 @@ class Card {
   int cost_;
   CardType type_;
   TargetType target_type_;
-  std::vector<std::unique_ptr<Effect>> effects_;
+  EffectList effects_;
   CardRarity rarity_;
   CardTraits traits_;
   std::string upgrade_id_;

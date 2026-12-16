@@ -214,6 +214,20 @@ class DamagePerCardPlayedEffect : public Effect {
   int per_card_;
 };
 
+// 灯影按本回合此前打出的牌数增加护盾。
+class BlockPerCardPlayedEffect final : public Effect {
+ public:
+  BlockPerCardPlayedEffect(int base, int per_card)
+      : base_(base), per_card_(per_card) {}
+  void Apply(BattleContext& ctx, PlayerCharacter& source,
+             Combatant* target) const override;
+  std::string Describe() const override;
+
+ private:
+  int base_;
+  int per_card_;
+};
+
 // 对随机一个存活的敌人造成 amount 点伤害，重复 hits 次，每次重新选目标
 // （蚀师「飞白」）。
 class DamageRandomEffect : public Effect {
@@ -366,9 +380,13 @@ class SharedBlockEffect : public Effect {
 // 「成字」：不论笔画，写下字帖上该写的那一笔（通用牌「描红」）。
 class WriteStrokeEffect : public Effect {
  public:
+  explicit WriteStrokeEffect(int count = 1) : count_(count) {}
   void Apply(BattleContext& ctx, PlayerCharacter& source,
              Combatant* target) const override;
   std::string Describe() const override;
+
+ private:
+  int count_;
 };
 
 }  // namespace deckbuilder

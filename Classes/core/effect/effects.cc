@@ -8,6 +8,16 @@
 
 namespace deckbuilder {
 
+EffectList Effects(std::unique_ptr<Effect> first,
+                   std::unique_ptr<Effect> second) {
+  EffectList list;
+  list.push_back(std::move(first));
+  if (second != nullptr) {
+    list.push_back(std::move(second));
+  }
+  return list;
+}
+
 // 说明：需要目标的效果在 target 为 nullptr 或目标已死亡时直接跳过。
 // 这对应规则「目标中途死亡时，后续指向它的效果跳过」。
 
@@ -281,6 +291,17 @@ std::string DamagePerCardPlayedEffect::Describe() const {
          std::to_string(per_card_) + " 点";
 }
 
+void BlockPerCardPlayedEffect::Apply(BattleContext& ctx, PlayerCharacter& source,
+                                     Combatant* /*target*/) const {
+  const int earlier = source.cards_played_this_turn() - 1;
+  ctx.GainBlock(source, base_ + per_card_ * (earlier > 0 ? earlier : 0));
+}
+
+std::string BlockPerCardPlayedEffect::Describe() const {
+  return "获得 " + std::to_string(base_) + " 护盾，本回合此前每张牌再加 " +
+         std::to_string(per_card_);
+}
+
 DamageRandomEffect::DamageRandomEffect(int amount, int hits)
     : amount_(amount), hits_(hits) {}
 
@@ -459,9 +480,12 @@ std::string SharedBlockEffect::Describe() const {
 
 void WriteStrokeEffect::Apply(BattleContext& ctx, PlayerCharacter& source,
                               Combatant* /*target*/) const {
-  ctx.WriteNextStroke(source);
+  for (int i = 0; i < count_; ++i) ctx.WriteNextStroke(source);
 }
 
-std::string WriteStrokeEffect::Describe() const { return "写下字帖的下一笔"; }
+std::string WriteStrokeEffect::Describe() const {
+  if (count_ == 1) return "写下字帖的下一笔";
+  return "按字帖连续补 " + std::to_string(count_) + " 笔";
+}
 
 }  // namespace deckbuilder

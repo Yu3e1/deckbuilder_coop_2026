@@ -1,4 +1,6 @@
 #include "ui/ui_helpers.h"
+#include "core/character/player_character.h"
+#include "ui/unit_art.h"
 
 #include <algorithm>
 #include <cmath>
@@ -281,6 +283,34 @@ cocos2d::ui::Layout* MakePanel(const cocos2d::Size& size,
   return panel;
 }
 
+// 冒险与练习战共用这部分。冒险额外在底部显示初始牌组。
+void DrawCharacterChoice(cocos2d::ui::Layout* panel,
+                         const PlayerCharacter& character) {
+  const auto size = panel->getContentSize();
+  const float top = size.height;
+  auto* name = MakeTitle(character.name(), 32.0f);
+  name->setPosition(18, top - 62);
+  panel->addChild(name);
+  auto* hp = MakeLabel("生命 " + std::to_string(character.max_hp()), 19.0f,
+                       cocos2d::Color3B(246, 199, 149));
+  hp->setPosition(20, top - 100);
+  panel->addChild(hp);
+  auto* art = MakeUnitArt(character.name(), 128.0f);
+  if (art) {
+    art->setPosition(size.width - 66, top - 136);
+    panel->addChild(art);
+  } else {
+    auto* icon = MakeUnitIcon(character.name(), 76, theme::kGold);
+    icon->setPosition(size.width - 104, top - 106);
+    panel->addChild(icon);
+  }
+  auto* mechanic = MakeLabel(character.MechanicDescription(), 16.0f,
+                             cocos2d::Color3B::WHITE, size.width - 32);
+  mechanic->setAnchorPoint(cocos2d::Vec2::ANCHOR_TOP_LEFT);
+  mechanic->setPosition(16, top - 142);
+  panel->addChild(mechanic);
+}
+
 cocos2d::ui::Layout* MakeButton(const std::string& text,
                                 const cocos2d::Size& size,
                                 const cocos2d::Color3B& color,
@@ -305,6 +335,23 @@ cocos2d::ui::Layout* MakeButton(const std::string& text,
   button->addClickEventListener(
       [on_click](cocos2d::Ref* /*sender*/) { on_click(); });
   return button;
+}
+
+cocos2d::Sprite* MakeJadePart(JadePart part, const cocos2d::Size& size) {
+  auto* texture = cocos2d::Director::getInstance()->getTextureCache()->addImage(
+      "images/jade_paper.png");
+  if (!texture) return nullptr;
+  const float unit = texture->getContentSize().width / 1254.0f;
+  const auto source = part == JadePart::Orb
+      ? cocos2d::Rect(40, 354, 532, 538)
+      : cocos2d::Rect(624, 157, 597, 940);
+  auto* sprite = cocos2d::Sprite::createWithTexture(texture, cocos2d::Rect(
+      source.origin.x * unit, source.origin.y * unit,
+      source.size.width * unit, source.size.height * unit));
+  if (!sprite) return nullptr;
+  sprite->setScale(size.width / sprite->getContentSize().width,
+                   size.height / sprite->getContentSize().height);
+  return sprite;
 }
 
 cocos2d::Node* MakeSeal(const std::string& text, float side,

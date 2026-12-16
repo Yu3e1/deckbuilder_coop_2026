@@ -223,7 +223,8 @@ void ShowSceneForRun(const AdventureRunPtr& run) {
 }
 
 std::string SummarizeCards(const std::vector<std::string>& card_ids,
-                           const std::string& separator) {
+                           const std::string& separator,
+                           std::size_t break_after) {
   // 牌组很小，直接用两个平行的 vector 计数，同时保留出现顺序。
   std::vector<std::string> unique_ids;
   std::vector<int> counts;
@@ -243,7 +244,7 @@ std::string SummarizeCards(const std::vector<std::string>& card_ids,
   std::string text;
   for (std::size_t i = 0; i < unique_ids.size(); ++i) {
     if (i > 0) {
-      text += separator;
+      text += i == break_after ? "\n" : separator;
     }
     text += cards.Get(unique_ids[i]).name();
     if (counts[i] > 1) {

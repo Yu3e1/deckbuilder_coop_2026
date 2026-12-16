@@ -405,13 +405,6 @@ void UnitView::BuildFigure(bool grey) {
   glyph->setPosition(center);
   figure_->addChild(glyph);
 
-  // 受击时闪一下的那层亮色，平时不显示。
-  auto* flash = cocos2d::DrawNode::create();
-  flash->drawSolidCircle(center, r * 1.04f, 0.0f, 48,
-                         cocos2d::Color4F(1.0f, 0.90f, 0.82f, 0.6f));
-  flash->setVisible(false);
-  figure_->addChild(flash);
-  flash_ = flash;
 }
 
 void UnitView::BuildArtFigure(bool grey) {
@@ -441,15 +434,6 @@ void UnitView::BuildArtFigure(bool grey) {
   art_->setPosition(foot);
   breath->addChild(art_);
 
-  // 受击时闪一下：同一张图用「相加」的方式再叠一层，平时不显示。
-  cocos2d::Sprite* flash = MakeUnitArt(name_, top_);
-  flash->setPosition(foot);
-  flash->setBlendFunc(cocos2d::BlendFunc::ADDITIVE);
-  flash->setColor(cocos2d::Color3B(255, 224, 200));
-  flash->setOpacity(170);
-  flash->setVisible(false);
-  breath->addChild(flash);
-  flash_ = flash;
 
   if (grey) {
     // 倒下的玩家：颜色压暗、变淡，不再起伏。
@@ -693,18 +677,74 @@ void UnitView::UpdateRing() {
   }
 }
 
+void UnitView::PlayInk(Ink kind, float delay, bool heavy) {
+  using namespace cocos2d;
+  auto* ink = DrawNode::create();
+  ink->setPosition(0, body_y_);
+  addChild(ink, 1);
+  const float side = is_enemy_ ? -1.0f : 1.0f;
+  const float r = radius_;
+  const bool hit = kind == Ink::Hit;
+  const bool heal = kind == Ink::Heal;
+  const float duration = hit ? 0.28f : 0.42f;
+  // 沿笔路逐段落墨，收笔处渐细。用几何笔触，避免整张立绘闪白。
+  auto stroke = ActionFloat::create(duration, 0, 1, [=](float t) {
+    ink->clear();
+    const float end = std::min(1.0f, t * (hit ? 4.5f : 2.8f));
+    const float fade = std::min(1.0f, (1 - t) * 1.6f);
+    auto path = [=](float u) {
+      if (hit) {
+        const float span = heavy ? 1.18f : 0.95f;
+        return Vec2(side * span * (1 - 2*u), 1.1f*u*u + 0.2f*u - 0.7f) * r;
+      }
+      if (heal) {
+        const float a = kPi * (0.18f + 1.64f*u);
+        return Vec2(std::cos(a), 0.21f*std::sin(a) - 0.94f + 0.62f*t) * r;
+      }
+      const float a = 2.55f * (u - 0.5f);
+      return Vec2(side * (0.26f + 0.88f*std::cos(a)), 1.14f*std::sin(a)) * r;
+    };
+    const Color4F pigment = hit ? Color4F(0.87f, 0.25f, 0.14f, fade)
+        : heal ? Color4F(0.64f, 0.86f, 0.61f, fade)
+               : Color4F(0.42f, 0.83f, 0.75f, fade);
+    // 连续三角带避免半透明的笔段在接缝处重复叠色。
+    Vec2 prev[4];
+    for (int i = 0; i <= 40; ++i) {
+      const float u = end * i / 40.0f;
+      const Vec2 p = path(u);
+      const Vec2 tangent = path(u + 0.001f) - path(u - 0.001f);
+      const Vec2 normal = tangent.getPerp().getNormalized();
+      const float pressure = std::sin(kPi*u) * (1.4f - u);
+      const float width = r * (heavy ? 0.075f : 0.047f) * pressure;
+      const Vec2 edge = normal * width;
+      const Vec2 points[] = {p - edge, p - edge * 0.62f,
+                             p + edge * 0.78f, p + edge};
+      const Color4F dark(0.09f, 0.07f, 0.06f, 0.68f*fade);
+      if (i > 0) {
+        for (int j = 0; j < 3; ++j) {
+          const auto& color = j == 1 ? pigment : dark;
+          ink->drawTriangle(prev[j], prev[j+1], points[j], color);
+          ink->drawTriangle(prev[j+1], points[j+1], points[j], color);
+        }
+        if (u > 0.16f && u < 0.69f) {
+          ink->drawSegment(prev[3] + edge*0.52f, points[3] + edge*0.52f,
+                           width * 0.1f, pigment);
+        }
+      }
+      std::copy(points, points + 4, prev);
+    }
+  });
+  ink->runAction(Sequence::create(DelayTime::create(delay), stroke,
+                                  RemoveSelf::create(), nullptr));
+}
+
 void UnitView::PlayHit(float delay, bool heavy) {
-  const float step = (heavy ? 13.0f : 7.0f) * (is_enemy_ ? 1.0f : -1.0f);
+  const float step = (heavy ? 8.0f : 4.0f) * (is_enemy_ ? 1.0f : -1.0f);
   figure_->runAction(cocos2d::Sequence::create(
       cocos2d::DelayTime::create(delay),
-      cocos2d::CallFunc::create([this] { flash_->setVisible(true); }),
-      cocos2d::MoveBy::create(0.035f, cocos2d::Vec2(step, 0.0f)),
-      cocos2d::CallFunc::create([this] { flash_->setVisible(false); }),
-      cocos2d::MoveBy::create(0.05f, cocos2d::Vec2(-1.8f * step, 0.0f)),
-      cocos2d::CallFunc::create([this] { flash_->setVisible(true); }),
-      cocos2d::MoveBy::create(0.04f, cocos2d::Vec2(1.3f * step, 0.0f)),
-      cocos2d::CallFunc::create([this] { flash_->setVisible(false); }),
-      cocos2d::MoveTo::create(0.05f, cocos2d::Vec2::ZERO), nullptr));
+      cocos2d::MoveBy::create(0.05f, cocos2d::Vec2(step, 0.0f)),
+      cocos2d::EaseOut::create(cocos2d::MoveBy::create(
+          0.13f, cocos2d::Vec2(-step, 0.0f)), 2.0f), nullptr));
 }
 
 void UnitView::PlayLunge(float delay) {

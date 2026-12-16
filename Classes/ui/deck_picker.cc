@@ -29,10 +29,12 @@ constexpr std::size_t DeckPicker::kNoSelection;
 
 DeckPicker* DeckPicker::Create(const std::vector<std::string>& card_ids,
                                const std::vector<bool>& selectable,
-                               PickCallback on_pick) {
+                               PickCallback on_pick,
+                               const std::vector<bool>& highlighted) {
   auto* picker = new (std::nothrow) DeckPicker();
-  if (picker != nullptr &&
-      picker->Init(card_ids, selectable, std::move(on_pick))) {
+  if (picker == nullptr) return nullptr;
+  picker->highlighted_ = highlighted;
+  if (picker->Init(card_ids, selectable, std::move(on_pick))) {
     picker->autorelease();
     return picker;
   }
@@ -96,7 +98,7 @@ void DeckPicker::Rebuild() {
     const Card& card = cards.Get(card_ids_[i]);
     const bool can_pick = on_pick_ != nullptr && selectable_[i];
     // 只能看的网格全部按原色画；可以选的网格里，选不了的牌画成灰色。
-    cocos2d::Color3B color = CardColor(card.type());
+    cocos2d::Color3B color = CardColor(FaceOf(card));
     if (on_pick_ != nullptr && !selectable_[i]) {
       color = kDisabledColor;
     }
@@ -104,6 +106,13 @@ void DeckPicker::Rebuild() {
       color = kSelectedColor;
     }
     cocos2d::ui::Layout* panel = MakeSmallCard(card, kCardSize, color);
+    if (i < highlighted_.size() && highlighted_[i]) {
+      auto* rim = MakeRoundedBox({kCardSize.width + 4, kCardSize.height + 4},
+                                 9.0f, {0, 0, 0, 0}, 1.0f,
+                                 {0.95f, 0.80f, 0.46f, 1.0f});
+      rim->setPosition(-2.0f, -2.0f);
+      panel->addChild(rim);
+    }
     const std::size_t column = (i - first) % kColumns;
     const std::size_t row = (i - first) / kColumns;
     // 第 0 行在最上面。

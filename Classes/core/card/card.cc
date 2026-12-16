@@ -6,7 +6,7 @@
 namespace deckbuilder {
 
 Card::Card(std::string id, std::string name, int cost, CardType type,
-           TargetType target_type, std::vector<std::unique_ptr<Effect>> effects,
+           TargetType target_type, EffectList effects,
            CardRarity rarity, CardTraits traits, std::string upgrade_id,
            Stroke stroke)
     : id_(std::move(id)),

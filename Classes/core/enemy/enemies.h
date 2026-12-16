@@ -1,5 +1,5 @@
 // 全部敌人：第一章 5 种普通敌人、1 个精英、1 个首领；
-// 第二章 3 种普通敌人、1 种被召唤的小怪、1 个精英、1 个首领。
+// 第二章 3 种普通敌人、1 种被召唤的小怪、1 个精英、2 个候选首领。第三章另有终章首领。
 #ifndef CLASSES_CORE_ENEMY_ENEMIES_H_
 #define CLASSES_CORE_ENEMY_ENEMIES_H_
 
@@ -186,7 +186,7 @@ class ForbiddenTome : public Enemy {
   void PerformSpecial(BattleContext& ctx) override;
 };
 
-// 渊影：第二章首领，也是整局的最终首领，生命 220。
+// 渊影：第二章首领，生命 220。
 // 一阶段循环：墨潮（全体攻击 9）→ 噬（单体攻击 16 并施加 2 层纸裂）
 // → 凝渊（获得 14 护盾，召唤一个墨滴）。
 // 生命不高于一半时进入二阶段：先用一次渊涌（获得 3 层蓄力，往每名玩家的
@@ -210,6 +210,36 @@ class AbyssShade : public Enemy {
   bool second_phase_ = false;
   int moves_in_phase_ = 0;
   SpecialMove special_ = SpecialMove::kNone;
+};
+
+// 第二章的另一位首领。预告「衔月」时，任意一名存活玩家当回合出满四张牌即可打断。
+class MoonCarp final : public Enemy {
+ public:
+  static constexpr char kId[] = "moon_carp";
+  static constexpr int kMaxHp = 215;
+  static constexpr int kBreakAt = 4;
+
+  MoonCarp();
+
+ protected:
+  Intent ChooseIntent(const BattleContext& ctx) override;
+  void PerformSpecial(BattleContext& ctx) override;
+};
+
+class SlipMaster final : public Enemy {
+ public:
+  static constexpr char kId[] = "slip_master";
+  static constexpr int kMaxHp = 280;
+
+  SlipMaster();
+  void OnTeamGlyph(BattleContext&, int) override { deciphered_ = true; }
+
+ protected:
+  Intent ChooseIntent(const BattleContext& ctx) override;
+  void PerformSpecial(BattleContext& ctx) override;
+
+ private:
+  bool deciphered_ = false;
 };
 
 }  // namespace deckbuilder

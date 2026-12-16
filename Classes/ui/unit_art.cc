@@ -1,5 +1,6 @@
 #include "ui/unit_art.h"
 
+#include <algorithm>
 #include "ui/theme.h"
 #include "ui/ui_helpers.h"
 
@@ -24,7 +25,9 @@ const struct {
     {"残卷灵", "canjuanling"}, {"墨滴", "modi"},
     {"墨潭", "motan"},       {"禁书", "jinshu"},
     {"蠹母", "jingyingdumu"}, {"无字碑", "wuzibei"},
-    {"渊影", "yuanying"},
+    {"渊影", "yuanying"},    {"刻印师", "keyinshi"},
+    {"错简之主", "cuojian"},  {"执灯人", "zhidengren"},
+    {"衔月鲤", "xianyueli"},
 };
 
 // 图片的路径。suffix 是文件名后面接的部分：大图为空，头像是 "_icon"。
@@ -118,10 +121,11 @@ cocos2d::Sprite* MakeUnitArt(const std::string& name, float height) {
     return nullptr;
   }
   const cocos2d::Size file = texture->getContentSize();
-  const float unit = file.height / kArtFileSide;
+  // 方形图集保留中央画幅，独立竖幅按原比例显示。
+  const float width = std::min(file.width, file.height * kArtWidth / kArtFileSide);
   auto* sprite = cocos2d::Sprite::createWithTexture(
-      texture, cocos2d::Rect((file.width - kArtWidth * unit) / 2, 0.0f,
-                             kArtWidth * unit, file.height));
+      texture, cocos2d::Rect((file.width - width) / 2, 0.0f,
+                             width, file.height));
   if (sprite == nullptr) {
     return nullptr;
   }
@@ -146,6 +150,40 @@ cocos2d::Node* MakeUnitIcon(const std::string& name, float side,
                         ToColor4F(cocos2d::Color3B(20, 18, 17)));
   node->addChild(back);
 
+  // 竖幅共用同一张纹理，头像只显示头冠和面部。
+  const auto base = UnitBaseName(name);
+  struct Portrait {
+    const char* name;
+    float left;
+    float top;
+    float side;
+  };
+  // 头像从竖幅中裁出。横坐标和边长相对原图宽度，纵坐标相对原图高度。
+  static const Portrait portraits[] = {
+      {"刻印师", 0.19f, 0.0f, 0.46f},
+      {"错简之主", 0.25f, 0.045f, 0.52f},
+      {"执灯人", 0.245f, 0.0f, 0.40f},
+      {"衔月鲤", 0.045f, 0.04f, 0.59f}};
+  for (const auto& area : portraits) {
+    if (base != area.name) continue;
+    const auto full = ArtPath(name, "");
+    auto* portrait = full.empty() ? nullptr : LoadTexture(full);
+    if (portrait) {
+      const auto size = portrait->getContentSize();
+      const float crop = size.width * area.side;
+      const cocos2d::Rect rect(size.width * area.left, size.height * area.top,
+                               crop, crop);
+      auto* face = cocos2d::Sprite::createWithTexture(portrait, rect);
+      auto* stencil = cocos2d::DrawNode::create();
+      stencil->drawSolidCircle(center, r * 0.87f, 0, 48, cocos2d::Color4F::WHITE);
+      auto* mask = cocos2d::ClippingNode::create(stencil);
+      face->setPosition(center);
+      face->setScale(side * 0.87f / crop);
+      mask->addChild(face);
+      node->addChild(mask);
+      return node;
+    }
+  }
   const std::string path = ArtPath(name, "_icon");
   cocos2d::Texture2D* texture = path.empty() ? nullptr : LoadTexture(path);
   if (texture != nullptr) {

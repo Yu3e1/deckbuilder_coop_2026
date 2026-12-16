@@ -17,6 +17,7 @@ namespace deckbuilder {
 // 画一张牌需要的全部内容。战斗里的手牌来自快照（CardSnapshot），其它界面
 // 来自卡牌定义（Card），先转成这个结构体，画的代码就只需要写一份。
 struct CardFace {
+  std::string id;
   int cost = 0;
   std::string name;
   std::string description;
@@ -36,7 +37,7 @@ CardFace FaceOf(const Card& card);
 CardFace FaceOf(const CardSnapshot& card);
 
 // 牌的边框颜色：攻击牌朱红，技能牌靛蓝，废牌暗紫。
-cocos2d::Color3B CardColor(CardType type);
+cocos2d::Color3B CardColor(const CardFace& face);
 
 // 大牌面：费用、名字、「攻击 · 稀有」一行、效果说明、目标说明，
 // 右上角是这张牌带的笔画。各处的大小随 size 的宽度按比例缩放

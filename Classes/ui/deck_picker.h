@@ -28,10 +28,12 @@ class DeckPicker : public cocos2d::Node {
   // selectable：和 card_ids 一样长，false 的牌画成灰色、点不了；传空列表
   // 表示每一张都可以点。
   // on_pick：为空时整个网格只能看。
+  // highlighted：按牌组下标标记需要高亮的卡牌，不改变可选性。
   // 网格的左下角在本节点的原点；超过一页时，翻页按钮画在网格的右上方。
   static DeckPicker* Create(const std::vector<std::string>& card_ids,
                             const std::vector<bool>& selectable,
-                            PickCallback on_pick);
+                            PickCallback on_pick,
+                            const std::vector<bool>& highlighted = {});
 
   // 把第 deck_index 张牌标成选中（金色）。传 kNoSelection 取消。
   static constexpr std::size_t kNoSelection = static_cast<std::size_t>(-1);
@@ -49,6 +51,7 @@ class DeckPicker : public cocos2d::Node {
 
   std::vector<std::string> card_ids_;
   std::vector<bool> selectable_;
+  std::vector<bool> highlighted_;
   PickCallback on_pick_;
   std::size_t page_ = 0;
   std::size_t selected_ = kNoSelection;

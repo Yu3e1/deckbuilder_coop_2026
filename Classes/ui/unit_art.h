@@ -1,7 +1,6 @@
 // 人物图片：按单位的名字找到 Resources/images/units 里对应的图。
-// 每个单位有两张：一张竖幅的大图（战斗里站在场上的形象），一张圆形的
-// 小头像（选角色、房间、地图提示里用）。图片由 scripts/make_unit_art.py
-// 从原图处理出来。没有图的单位，各处会退回用代码画的毛笔字形象。
+// 大图用于战斗，圆形头像用于房间、选角和地图。独立竖幅在运行时裁出头像，
+// 其余单位另有头像文件。缺图时使用毛笔字。
 #ifndef CLASSES_UI_UNIT_ART_H_
 #define CLASSES_UI_UNIT_ART_H_
 
@@ -20,7 +19,7 @@ std::string UnitBaseName(const std::string& name);
 // 这个单位有没有图片（图片文件也确实在）。
 bool HasUnitArt(const std::string& name);
 
-// 大图。height 是显示出来的高度，宽度是 height × kUnitArtAspect；
+// 大图。height 是显示高度，宽度最多为 height × kUnitArtAspect；
 // 锚点在底边的中点。没有图时返回 nullptr。
 cocos2d::Sprite* MakeUnitArt(const std::string& name, float height);
 

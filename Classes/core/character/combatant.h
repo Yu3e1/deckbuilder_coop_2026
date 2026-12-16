@@ -1,4 +1,4 @@
-// 战斗单位的抽象基类：玩家角色和敌人的共同部分。
+// 战斗单位的基类：玩家角色和敌人的共同部分。
 #ifndef CLASSES_CORE_CHARACTER_COMBATANT_H_
 #define CLASSES_CORE_CHARACTER_COMBATANT_H_
 
@@ -9,6 +9,8 @@
 
 namespace deckbuilder {
 
+class BattleContext;
+
 // 封装生命、护盾和状态层数。外部不能直接改这些数值，只能调用下面的方法，
 // 这样「伤害先扣护盾」「生命不低于 0」之类的规则只写在一处。
 //
@@ -18,6 +20,10 @@ class Combatant {
  public:
   Combatant(std::string name, int max_hp);
   virtual ~Combatant() = default;
+
+  // 玩家队伍写成一个字后，存活的敌人与角色都收到通知。
+  // 只有关心成字的子类才重写，count 是本场已写成的字数。
+  virtual void OnTeamGlyph(BattleContext&, int count);
 
   // 战斗单位有唯一身份，不允许拷贝。
   Combatant(const Combatant&) = delete;
@@ -59,7 +65,7 @@ class Combatant {
 
  protected:
   // 回合开始时保留多少护盾。默认 0（全部清除）。
-  // 砚卫重写它实现「凝墨」：保留一半。有「墨守」状态时由基类处理为全部保留。
+  // 砚卫重写它实现「凝墨」。有「墨守」状态时由基类处理为全部保留。
   virtual int BlockRetainedAtTurnStart() const;
 
  private:

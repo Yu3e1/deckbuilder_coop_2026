@@ -9,23 +9,7 @@ namespace deckbuilder {
 
 namespace {
 
-using EffectList = std::vector<std::unique_ptr<Effect>>;
-
-template <typename EffectT, typename... Args>
-std::unique_ptr<Effect> Make(Args&&... args) {
-  return std::unique_ptr<Effect>(new EffectT(std::forward<Args>(args)...));
-}
-
-// 墨丸都只有一个效果，所以不需要 card_definitions.cc 里那个可变参数的
-// Effects()。
-void Define(CardLibrary& library, const char* id, const char* name,
-            TargetType target, std::unique_ptr<Effect> effect) {
-  EffectList effects;
-  effects.push_back(std::move(effect));
-  library.Add(std::unique_ptr<const Card>(
-      new Card(id, name, 0, CardType::kSkill, target, std::move(effects),
-               CardRarity::kSpecial)));
-}
+using std::make_unique;
 
 struct ItemRow {
   const char* id;
@@ -50,24 +34,32 @@ const char* NameOf(const char* id) {
   return "";
 }
 
+// 墨丸复用 Card 的效果和说明，费用固定为零，存放在独立的道具库。
+void Define(CardLibrary& library, const char* id, TargetType target,
+            std::unique_ptr<Effect> effect) {
+  library.Add(make_unique<Card>(id, NameOf(id), 0, CardType::kSkill, target,
+                                Effects(std::move(effect)),
+                                CardRarity::kSpecial));
+}
+
 }  // namespace
 
 void RegisterAllItems(CardLibrary& library) {
-  const auto define = [&library](const char* id, TargetType target,
-                                 std::unique_ptr<Effect> effect) {
-    Define(library, id, NameOf(id), target, std::move(effect));
-  };
-  define("pill_cinnabar", TargetType::kSingleEnemy, Make<DamageEffect>(15));
-  define("pill_ink", TargetType::kSelf, Make<BlockEffect>(12));
-  define("pill_life", TargetType::kSelf, Make<HealEffect>(12));
-  define("pill_clear", TargetType::kNone, Make<DrawEffect>(3));
-  define("pill_vigor", TargetType::kNone, Make<GainEnergyEffect>(2));
-  define("pill_blight", TargetType::kAllEnemies, Make<PoisonAllEffect>(4));
-  define("pill_crack", TargetType::kSingleEnemy,
-         Make<ApplyStatusEffect>(StatusType::kFracture, 3));
-  define("pill_daze", TargetType::kAllEnemies,
-         Make<ApplyStatusAllEffect>(StatusType::kDaze, 2));
-  define("pill_stroke", TargetType::kNone, Make<WriteStrokeEffect>());
+  Define(library, "pill_cinnabar", TargetType::kSingleEnemy,
+         make_unique<DamageEffect>(15));
+  Define(library, "pill_ink", TargetType::kSelf, make_unique<BlockEffect>(12));
+  Define(library, "pill_life", TargetType::kSelf, make_unique<HealEffect>(12));
+  Define(library, "pill_clear", TargetType::kNone, make_unique<DrawEffect>(3));
+  Define(library, "pill_vigor", TargetType::kNone,
+         make_unique<GainEnergyEffect>(2));
+  Define(library, "pill_blight", TargetType::kAllEnemies,
+         make_unique<PoisonAllEffect>(4));
+  Define(library, "pill_crack", TargetType::kSingleEnemy,
+         make_unique<ApplyStatusEffect>(StatusType::kFracture, 3));
+  Define(library, "pill_daze", TargetType::kAllEnemies,
+         make_unique<ApplyStatusAllEffect>(StatusType::kDaze, 2));
+  Define(library, "pill_stroke", TargetType::kNone,
+         make_unique<WriteStrokeEffect>());
 }
 
 std::vector<std::string> AllItemIds() {

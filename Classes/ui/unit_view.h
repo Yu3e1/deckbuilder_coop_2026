@@ -62,7 +62,9 @@ class UnitView : public cocos2d::Node {
   }
 
   // 以下动作都在 delay 秒之后开始。
-  // 受击：抖一下、闪一下；heavy 时抖得更厉害。
+  enum class Ink { Hit, Guard, Heal };
+  void PlayInk(Ink kind, float delay, bool heavy = false);
+  // 受击后短暂后退，重击距离稍长。
   void PlayHit(float delay, bool heavy);
   // 出手：朝对面冲一小步再回来。
   void PlayLunge(float delay);
@@ -118,7 +120,6 @@ class UnitView : public cocos2d::Node {
   cocos2d::DrawNode* ring_ = nullptr;
   cocos2d::Node* sway_ = nullptr;  // 平时轻轻上下浮动
   cocos2d::Node* figure_ = nullptr;  // 受击、前冲、倒下的动作加在这一层
-  cocos2d::Node* flash_ = nullptr;
   cocos2d::Sprite* art_ = nullptr;  // 人物图；没有图时为空
   cocos2d::Node* info_ = nullptr;
   cocos2d::Node* intent_ = nullptr;

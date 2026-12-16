@@ -2,6 +2,7 @@
 #ifndef CLASSES_SCENES_ADVENTURE_FLOW_H_
 #define CLASSES_SCENES_ADVENTURE_FLOW_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -18,7 +19,7 @@ namespace deckbuilder {
 // 销毁时这一局自动释放。
 using AdventureRunPtr = std::shared_ptr<AdventureRun>;
 
-// 开一局新的冒险：按种子生成两章的地图。同一个种子的地图、奖励、遗物、
+// 开一局新的冒险：按种子生成三章的地图。同一个种子的地图、奖励、遗物、
 // 奇遇和洗牌都一样（种子复盘）。difficulty 是难度阶梯的级数。
 // character_id 不存在时抛出 std::out_of_range。
 AdventureRunPtr StartAdventure(const std::string& character_id,
@@ -65,7 +66,8 @@ std::string PartyStatusText(const PartyMember& member);
 // 例如「挥毫 ×4、镇纸 ×4、研墨」。separator 是两项之间的分隔，
 // 传 "\n" 就是每行一种牌。
 std::string SummarizeCards(const std::vector<std::string>& card_ids,
-                           const std::string& separator);
+                           const std::string& separator,
+                           std::size_t break_after = 0);
 
 // 遗物名字的清单，用顿号分隔；没有遗物时返回「无」。
 std::string SummarizeRelics(const std::vector<std::string>& relic_ids);
