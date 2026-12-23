@@ -1,0 +1,155 @@
+Signature-Version: 1.0
+Created-By: 1.0 (Android)
+SHA-256-Digest-Manifest: oq9awwd/csDF4UJAicQbwvpctBrDbGPQTcUEDq6mVuE=
+X-Android-APK-Signed: 2, 3
+
+Name: AndroidManifest.xml
+SHA-256-Digest: 6BvlxMU6piNIlHXMD1Emr616Ol7PaR+f58TR/ZUi8FU=
+
+Name: assets/fonts/MaShanZheng-OFL.txt
+SHA-256-Digest: yaS3GMBwpv7bnak46Jbs2/ZC+jx63qSL0cQNjn0C6no=
+
+Name: assets/fonts/MaShanZheng-Regular.ttf
+SHA-256-Digest: uiaEBasspuYcYC1GjcsEl40AEjHwLa46LkYjQqQOINw=
+
+Name: assets/fonts/MoyuanKai-OFL.txt
+SHA-256-Digest: gXwDIo8C1Y9ivEmgcOqEBRBB8UKwXBQcPZ9pv6n1H2I=
+
+Name: assets/fonts/MoyuanKai-Regular.ttf
+SHA-256-Digest: Q3Yw6TUJgCTsej9/knOc3CIp2ILdDbviOz1EpSWUGxo=
+
+Name: assets/images/card_inks.png
+SHA-256-Digest: YcanBgCTJK5R7Ie5V7C4FG0MNv8pDEjzTkm3A2xCLZY=
+
+Name: assets/images/jade_paper.png
+SHA-256-Digest: Ec5qOSxWwqkRUFVQ7Af1Dw1p9WviFO+5FQYNKcddD1A=
+
+Name: assets/images/terrace.png
+SHA-256-Digest: aX4qRMK4evfraw7nXRJs7201yIR59hqGG2jb0Z4CTi0=
+
+Name: assets/images/units/canjuanling.png
+SHA-256-Digest: xbfH+gkQEymF2iFHM20Y2lNffs2/KyTAsuNxgMsqjWY=
+
+Name: assets/images/units/canjuanling_icon.png
+SHA-256-Digest: VBCDjRNzXv5yqdLrW83yf9BxG8vdKJHfuMNvu57KwUI=
+
+Name: assets/images/units/cuojian.png
+SHA-256-Digest: PT94Efz/2fHB7iWV+A83+z85LVPvdxiqSX7EUOZVsoI=
+
+Name: assets/images/units/fengtiao.png
+SHA-256-Digest: daqGPOxWSg733KAnBj9RyB8eozuhCx3Zp9Edy8cAeRI=
+
+Name: assets/images/units/fengtiao_icon.png
+SHA-256-Digest: SvuE49+7PgXDTJplzHwUStBJ8YEQ3V57rvUEriqy7b4=
+
+Name: assets/images/units/jingyingdumu.png
+SHA-256-Digest: tAghqNJBVETMk2WGLJydPPtSavVvYu4Io5H7hm7X3rg=
+
+Name: assets/images/units/jingyingdumu_icon.png
+SHA-256-Digest: RjEXk+OxRDIAJhebME7XKbANBZT99lXIkS1+6bjF2h0=
+
+Name: assets/images/units/jinshu.png
+SHA-256-Digest: DRGEeWmsmCh/mNHAPXrJBT+6yLhFz+9SXq0Zyo1P3uA=
+
+Name: assets/images/units/jinshu_icon.png
+SHA-256-Digest: 8JgHf7hsmrfMrsHAE95eKGNfjVhJnfVs4ei5La+njkg=
+
+Name: assets/images/units/keyinshi.png
+SHA-256-Digest: Hw5A09gcIsZFZOUiwe3Qb0ZPBVQaFaQ/8nr1B9QfO2I=
+
+Name: assets/images/units/modi.png
+SHA-256-Digest: pL/FjDQrPRD/h3qAfV5Kqu25O62jIrbKBiDpzNe5o7Q=
+
+Name: assets/images/units/modi_icon.png
+SHA-256-Digest: Be2VvtrVjRMiufR5pQ4rvgB+zYy1IAuWZ2XoSir+yvM=
+
+Name: assets/images/units/modu.png
+SHA-256-Digest: iXbfjiU5K/LTW3awy5B9UEP15FHr81pnqs0CdC0qwB4=
+
+Name: assets/images/units/modu_icon.png
+SHA-256-Digest: rAvlxGpwWLar56jhbgenZ2IOkSbqxfWlMxDmayGbcSA=
+
+Name: assets/images/units/motan.png
+SHA-256-Digest: rb0wfwVbyzs1HUz6H1e9N5hX0NlZI9tgJzSqdHYmtHo=
+
+Name: assets/images/units/motan_icon.png
+SHA-256-Digest: NuifpEUrSxfADszGmKyLBwPUAOImnSrCJUQ/Qnzp5AU=
+
+Name: assets/images/units/shishi.png
+SHA-256-Digest: KC3KPVrbdlsONCz66td4ebXFQ0zfsC9wd2ie/eeZlVc=
+
+Name: assets/images/units/shishi_icon.png
+SHA-256-Digest: eHbqwWWXyGwyvvhFoWCnSNKV8YjLTQvqAdekNGL6t/o=
+
+Name: assets/images/units/shudu.png
+SHA-256-Digest: WYDmldy5+mvPW9dU/Iu6iTsobTn13aBXEQnivA1cyTE=
+
+Name: assets/images/units/shudu_icon.png
+SHA-256-Digest: Lx38y3U7xu/s/recPf6tDbXn53HLJr3A7I4rSYDYDKA=
+
+Name: assets/images/units/tuoying.png
+SHA-256-Digest: E/Jv1GcnpDvDartFUlqYui0qgwO+KUL9BaS1mH5oIsc=
+
+Name: assets/images/units/tuoying_icon.png
+SHA-256-Digest: ByAOS6fG6rzFdMD4zgUE21gHqgT1mDLhp587GAi+wbY=
+
+Name: assets/images/units/wuzibei.png
+SHA-256-Digest: 06dsu0Sb1yU81eu6HDBwjVMFoEJdMppWH2ftPlOmYVw=
+
+Name: assets/images/units/wuzibei_icon.png
+SHA-256-Digest: pNlh7MeGT5Nn055UUTISkWLe7V8C//jJUT3OZzcYsGw=
+
+Name: assets/images/units/xianyueli.png
+SHA-256-Digest: UnyWn/hjISz9CN2WawzCnc7tVJcGxSmeFhHbnpN2IGc=
+
+Name: assets/images/units/yankui.png
+SHA-256-Digest: OzKLdV4ea5HT8rXFB9K9QyXUliNrU0TLevEnM4S4U98=
+
+Name: assets/images/units/yankui_icon.png
+SHA-256-Digest: 2UR+06cnwjhCGDXl/PM9Vkrkc6ZYVm0DflpE0rHcP8I=
+
+Name: assets/images/units/yanwei.png
+SHA-256-Digest: qPhdEwizKwyt/tGEM7MNSt5xL5QRlqWUSgtNrTnd8do=
+
+Name: assets/images/units/yanwei_icon.png
+SHA-256-Digest: meTrPtfg1lkI8A7XSbcxLirYfzqdP3hJolo/kRn9UrY=
+
+Name: assets/images/units/yuanying.png
+SHA-256-Digest: JPZ8uOxrqbzMPZwRiYHZsTw3ll9E+Byt7SsATTxUet8=
+
+Name: assets/images/units/yuanying_icon.png
+SHA-256-Digest: ki2MyhIiA2jFFUatfcd7fnIb8/UH7CV8bhAkfpElcDg=
+
+Name: assets/images/units/zhidengren.png
+SHA-256-Digest: NI7VWaPXCQ42Y9+Kh88MpXXLr16Sa9lf2G9Yin29rz0=
+
+Name: assets/images/units/zhimei.png
+SHA-256-Digest: KnkC1Xq4Vwa+RrAolpReNLeHrzyjfHVLTiRxl1LZ5kQ=
+
+Name: assets/images/units/zhimei_icon.png
+SHA-256-Digest: h4pAuwrqmK2xzFdtlwJqBXc6oAcsy4rBhpvRvTwulP0=
+
+Name: classes.dex
+SHA-256-Digest: FLL0KdRlXVrjh+lVmqWAlyxD4q+ieHi4TRybb9M8dh8=
+
+Name: lib/arm64-v8a/libDeckbuilderCoop.so
+SHA-256-Digest: fwGruT2r6JQL6xiC+wNmUcz50Clqc73IE9y5wPLFf3M=
+
+Name: lib/armeabi-v7a/libDeckbuilderCoop.so
+SHA-256-Digest: jPAP7BQNwk9KbQl3xU7H1QUDoK0e/quXbusinc1Qbmc=
+
+Name: res/mipmap-hdpi-v4/ic_launcher.png
+SHA-256-Digest: sqKA5ZJUCVJkDisWWqeuy5ndd1SRI7aatMNQLpJ9Vuw=
+
+Name: res/mipmap-mdpi-v4/ic_launcher.png
+SHA-256-Digest: jbmFUzq9ibZPaVisAIxkGRUjcpQehE0yap0tcNvznso=
+
+Name: res/mipmap-xhdpi-v4/ic_launcher.png
+SHA-256-Digest: N68WqJDDtQjoUfAwRAsb0x7/tLHrI16MS/AFdkzBH98=
+
+Name: res/mipmap-xxhdpi-v4/ic_launcher.png
+SHA-256-Digest: Vpb6xIBQs9EW5HSTFDjWhYChrERgUcPR7rn8D9b6PjI=
+
+Name: resources.arsc
+SHA-256-Digest: J6VHU7/rF82wZMnHhfi4DTFWDFXDbVEFD45MvOUsQXU=
+
