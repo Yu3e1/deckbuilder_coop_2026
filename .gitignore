@@ -66,3 +66,10 @@ proj.android/local.properties
 
 # 独立服务器的队伍进度
 moyuan-party-*.sav*
+
+# Android 本地签名与临时工程
+*.p12
+*.jks
+*.keystore
+/build-signing/
+/build-android-src/

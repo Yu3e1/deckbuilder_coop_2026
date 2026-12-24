@@ -1,6 +1,6 @@
 # 墨渊
 
-**水墨风联机卡组构筑冒险** · 单人冒险 / 2–4 人合作 · 6.2
+**水墨风联机卡组构筑冒险** · 单人冒险 / 2–4 人合作 · [6.2.0 发布页](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/tag/v6.2.0) · [Windows 免安装版](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-6.2-Portable.zip) · [安卓安装包](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-Android-6.2-build5.apk) · [观看实机演示](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-6.2-Demo.mp4)
 
 古藏书阁被蚀墨侵染。你和同伴化身书灵，穿过蚀墨书阁，潜入墨渊，最后登上错简天阁，挑战错简之主。
 
@@ -29,11 +29,17 @@
 
 ### 下载后打开哪个文件
 
+**只想玩游戏，选 Windows 或安卓包即可。** 仓库为私有，下载前请登录有访问权限的 GitHub 账号。拿到离线合集的朋友可以直接解压，打开「先读我.txt」。看演示、阅读手册和玩单人模式都不需要联网。联机时，电脑和手机都应使用协议 16。
+
+这一版修复了连续显示大量不同汉字时可能发生的闪退，以及前一页没有文字时后一页漏画的问题。Windows 旧版也显示 6.2，更新时请解压到新文件夹，先保留旧目录和存档。
+
 | 手里的文件 | 用途 | 下一步 |
 | --- | --- | --- |
-| `MoYuan-6.2-Portable.zip` | Windows 10 / 11 免安装游戏，单人和联机都用它 | 右键选择「全部解压」，打开解压出的文件夹，双击 `MoYuanPreview.exe` |
-| `MoYuan-6.2-Source.zip` 或 GitHub 的源码 | 查看、修改或自己编译游戏 | 要直接玩，向分享者索取上一行的完整压缩包。要编译，见[构建与测试](#构建与测试) |
-| `MoYuan-6.2-Server.zip` | 自建独立服务器 | 只有负责开服务器的人需要它。使用默认在线联机时，全员只开游戏 |
+| [MoYuan-6.2-Portable.zip](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-6.2-Portable.zip) | Windows 10 / 11 免安装游戏，单人和联机都用它 | 右键选择「全部解压」，打开解压出的文件夹，双击 `MoYuanPreview.exe` |
+| [MoYuan-Android-6.2-build5.apk](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-Android-6.2-build5.apk) | 安卓手机或平板，ARM64 / ARMv7 | 将 APK 传到手机，在文件管理器里点开安装。横屏进入游戏，长按卡牌看详情。仓库 apk 目录是旧版展开文件，请用这里的安装包 |
+| [安卓独立工程](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-Android-6.2-Source.zip) | 查看触控、横屏和安卓打包代码 | 见[安卓构建说明](android/README.md) |
+| [MoYuan-6.2-Source.zip](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-6.2-Source.zip) 或 GitHub 的源码 | 查看、修改或自己编译游戏 | 要直接玩，向分享者索取上一行的完整压缩包。要编译，见[构建与测试](#构建与测试) |
+| [MoYuan-6.2-Server.zip](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-6.2-Server.zip) | 自建独立服务器 | 只有负责开服务器的人需要它。使用默认在线联机时，全员只开游戏 |
 
 **先检查目录。** 游戏程序旁应有 `Resources` 文件夹和 `glew32.dll`、`msvcp140.dll`、`vcruntime140.dll`、`zlib1.dll`。这些文件要放在一起。给朋友发完整压缩包，换版本时解压到新文件夹。打开后，窗口标题是 `Deckbuilder Coop`，主菜单里能看到「开始冒险」「单人练习战」「在线联机」等入口。免安装版无需编译环境。
 
@@ -763,6 +769,8 @@
 ## 构建与测试
 
 ### 从源码构建
+
+[安卓工程](android/README.md)与桌面版共用战斗、存档和联机代码。两个平台在构建时都通过 cmake/LabelAtlas.cmake 修正 Cocos2d-x 4.0 的文字绘制。修改只写入构建目录，保留本机引擎原文件。验证方法见[中文文字绘制回归测试](tests/label-atlas.md)。
 
 客户端使用 **C++14、Cocos2d-x 4.0 和 CMake**（Windows 下实测 CMake 4.3.1）。Windows 下安装 Visual Studio 2026 的「使用 C++ 的桌面开发」组件，打开 Developer PowerShell。已有源码包时，进入解压后的项目根目录，跳过克隆。仓库分支与试玩包可能不同，复现 6.2 时选用对应的源码版本。
 
