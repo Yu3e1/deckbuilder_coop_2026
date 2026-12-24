@@ -14,6 +14,12 @@
 namespace deckbuilder {
 
 class BattleContext;
+class Enemy;
+
+struct PassSkill {
+  std::string name;
+  std::string description;
+};
 
 // 一名玩家在战斗中的全部状态：继承 Combatant 的生命和护盾，
 // 再组合牌堆（Deck）、能量和遗物。
@@ -50,12 +56,22 @@ class PlayerCharacter : public Combatant {
   void GainEnergy(int amount);
   int cards_played_this_turn() const { return cards_played_this_turn_; }
 
-  // 每回合开始先恢复基础能量、清空出牌计数，再由战斗结算额外奖励。
-  void ResetTurnResources();
-  // 只检查角色自身能否支付并打出这张牌。目标和回合由 Battle 检查。
+  // Battle 决定何时切换阶段，每名角色只管理自己的回合。
+  void BeginTurn();
+  int EndTurn();  // 弃掉剩余手牌，返回弃牌数。
+  bool ended_turn() const { return ended_turn_; }
+  bool CanAct() const { return IsAlive() && !ended_turn_; }
+
+  // 递牌不扣能量。接收成功后才移除原手牌，并记录最后一名递牌者。
+  bool passed_card() const { return passed_card_; }
+  RejectReason CheckPassTo(const PlayerCharacter& receiver) const;
+  const Card* PassCardTo(std::size_t index, PlayerCharacter& receiver,
+                         PlayerIndex sender);
+
+  // 只检查角色自身能否打出这张牌。目标和战斗阶段由 Battle 检查。
   RejectReason CheckPlay(const Card& card) const;
-  // 从手牌取出一张待结算的牌，同时扣能量并计数。递牌、用墨丸不走这里。
-  const Card* TakeCardForPlay(std::size_t index);
+  // 取牌、扣能量并计数。保留手牌的递牌来源，供出牌后结算援助。
+  HandCard TakeCardForPlay(std::size_t index);
 
   Deck& deck() { return deck_; }
   const Deck& deck() const { return deck_; }
@@ -73,6 +89,14 @@ class PlayerCharacter : public Combatant {
   // 本人成功出牌、结算字帖之后触发。使用墨丸和递牌均不触发。
   virtual void OnCardPlayed(BattleContext& ctx);
 
+  // 递牌者决定援助效果，接牌者记录本回合是否已受益。
+  virtual PassSkill GetPassSkill() const { return {}; }
+  virtual bool Assist(BattleContext&, PlayerCharacter&, TargetType,
+                      Enemy*) const { return false; }
+  bool assist_used() const { return assist_used_; }
+  bool ReceiveAssist(BattleContext& ctx, const PlayerCharacter& giver,
+                     const Card& card, Enemy* target);
+
   // 角色专属的攻击加成：用攻击牌打 target 时，每一段伤害额外加多少。
   // 默认没有加成。
   virtual int BonusAttackDamage(const Combatant& target) const;
@@ -81,6 +105,9 @@ class PlayerCharacter : public Combatant {
   std::string id_;
   int energy_ = 0;
   int cards_played_this_turn_ = 0;
+  bool ended_turn_ = false;
+  bool passed_card_ = false;
+  bool assist_used_ = false;
   Deck deck_;
   std::vector<std::unique_ptr<Relic>> relics_;
   std::vector<const Card*> items_;

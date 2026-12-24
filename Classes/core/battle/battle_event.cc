@@ -106,6 +106,10 @@ std::ostream& operator<<(std::ostream& os, const BattleEvent& event) {
         os << "字帖：「" << event.detail << "」";
       }
       break;
+    case EventType::kAssist:
+      os << event.target << " 触发了 " << event.source << " 的「"
+         << event.detail << "」";
+      break;
     case EventType::kCardPassed:
       os << event.source << " 把【" << event.detail << "】递给 "
          << event.target;

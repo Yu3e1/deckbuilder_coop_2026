@@ -36,6 +36,7 @@ const cocos2d::Color3B kPlum(94, 72, 108);    // 暗紫：废牌
 const cocos2d::Color3B kGold(214, 178, 96);  // 泥金：稀有、选中、提示
 const cocos2d::Color3B kMoss(92, 138, 96);   // 苔绿：回复、可以选
 const cocos2d::Color3B kAsh(92, 90, 88);  // 灰：打不出的牌、不可用
+const cocos2d::Color4F kAllyAim(0.46f, 0.84f, 0.62f, 0.95f);  // 支援箭头和队友光圈
 
 }  // namespace theme
 }  // namespace deckbuilder

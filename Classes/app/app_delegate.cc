@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "net/online_session.h"
 #include "scenes/main_menu_scene.h"
 #include "ui/game_settings.h"
 
@@ -78,9 +79,19 @@ bool AppDelegate::applicationDidFinishLaunching() {
 }
 
 void AppDelegate::applicationDidEnterBackground() {
+#ifdef _WIN32
+  // Windows 最小化也会触发后台事件。联机时降低帧率，让收发和心跳继续。
+  if (deckbuilder::OnlineSession::HasActiveSession()) {
+    cocos2d::Director::getInstance()->setAnimationInterval(1.0f / 10.0f);
+    return;
+  }
+#endif
   cocos2d::Director::getInstance()->stopAnimation();
 }
 
 void AppDelegate::applicationWillEnterForeground() {
+#ifdef _WIN32
+  cocos2d::Director::getInstance()->setAnimationInterval(1.0f / 60.0f);
+#endif
   cocos2d::Director::getInstance()->startAnimation();
 }

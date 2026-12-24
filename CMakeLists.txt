@@ -22,7 +22,17 @@ endif()
 
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${COCOS2DX_ROOT_PATH}/cmake/Modules/)
 include(CocosBuildSet)
+
+# 卡牌、手牌布局和笔触动画都不依赖物理模拟。Windows 预编译包未带
+# Chipmunk、Bullet 的调试符号，同时关闭外部库与引擎中的对应接口。
+if(MSVC AND WIN32)
+  set(BUILD_EXT_CHIPMUNK OFF CACHE BOOL "Build Cocos with Chipmunk" FORCE)
+  set(BUILD_EXT_BULLET OFF CACHE BOOL "Build Cocos with Bullet" FORCE)
+endif()
 add_subdirectory(${COCOS2DX_ROOT_PATH}/cocos ${ENGINE_BINARY_PATH}/cocos/core)
+if(MSVC AND WIN32)
+  target_compile_definitions(cocos2d PUBLIC CC_USE_PHYSICS=0 CC_USE_3D_PHYSICS=0)
+endif()
 
 # ---- 资源 ----
 set(GAME_RES_FOLDER "${CMAKE_CURRENT_SOURCE_DIR}/Resources")
@@ -59,12 +69,23 @@ if(WINDOWS)
   target_link_libraries(${APP_NAME} ws2_32)
 endif()
 
+# 引擎先写入 /SUBSYSTEM:WINDOWS，再追加客户端的链接选项。
+setup_cocos_app_config(${APP_NAME})
+
 if(MSVC)
   # 源码统一 UTF-8，避免中文字符串乱码
   target_compile_options(${APP_NAME} PRIVATE /utf-8)
-endif()
 
-setup_cocos_app_config(${APP_NAME})
+  # Win32 客户端与引擎使用动态运行库（Release /MD，Debug /MDd）。
+  # Cocos2d-x 4.0 自带的 JPEG、WebP 和 FreeType 静态库还请求 LIBCMT。
+  # 只在客户端排除冲突的默认库，Debug 也不引入预编译库请求的发布版 CRT。
+  if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set_property(TARGET ${APP_NAME} APPEND_STRING PROPERTY LINK_FLAGS
+                 " /NODEFAULTLIB:LIBCMT")
+    set_property(TARGET ${APP_NAME} APPEND_STRING PROPERTY LINK_FLAGS_DEBUG
+                 " /NODEFAULTLIB:MSVCRT")
+  endif()
+endif()
 
 if(WINDOWS)
   cocos_copy_target_dll(${APP_NAME})

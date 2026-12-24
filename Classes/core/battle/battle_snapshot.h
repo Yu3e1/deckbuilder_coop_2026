@@ -28,6 +28,7 @@ struct CardSnapshot {
   CardRarity rarity = CardRarity::kStarter;
   bool upgraded = false;  // 是不是精修过的版本
   bool playable = true;   // 废牌「污页」不能打出
+  PlayerIndex passed_by = kNoTarget;  // 仅在本回合的手牌中有效
   Stroke stroke = Stroke::kNone;  // 「成字」：这张牌带的笔画
 };
 
@@ -60,6 +61,9 @@ struct PlayerSnapshot {
   bool ended_turn = false;  // 本回合是否已点结束
   int cards_played = 0;  // 本人本回合成功打出的牌数，供续灯与衔月的提示使用。
   bool passed_card = false;  // 本回合是否已经递过牌（每回合一次）
+  bool assist_used = false;
+  std::string pass_skill;
+  std::string pass_effect;
   std::vector<CardSnapshot> hand;
   int draw_pile_size = 0;
   int discard_pile_size = 0;
@@ -87,6 +91,7 @@ struct EnemySnapshot {
   // 下一步行动，已锁定。intent.damage 是此刻实际会打出的每段伤害：
   // 已经算上敌人的蓄力和晕墨；单体攻击还算上了目标的纸裂。
   Intent intent;
+  BossState boss_state = BossState::kNormal;
 };
 
 // 字帖上的一个字。

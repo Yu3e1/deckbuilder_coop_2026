@@ -2,7 +2,9 @@
 #include <chrono>
 #include <memory>
 #include <thread>
+#include <vector>
 
+#include "core/content/game_content.h"
 #include "net/net_test_support.h"
 #include "net/room_server.h"
 #include "net/socket.h"
@@ -42,10 +44,36 @@ struct TcpPair {
   std::unique_ptr<MessageChannel> server;
 };
 
+TEST(Tcp_ExplicitLocalBindingOnlyAcceptsAValidIpv4) {
+  EXPECT_THROW(TcpListener invalid(0, "127.1"), NetworkError);
+  EXPECT_THROW(TcpListener invalid(0, "0.0.0.0"), NetworkError);
+  TcpListener listener(0, "127.0.0.1");
+  auto client = TcpChannel::Connect("127.0.0.1", listener.port());
+  std::unique_ptr<MessageChannel> server;
+  EXPECT_TRUE(PumpUntil([&] { server = listener.Accept(); },
+                        [&] { return server != nullptr; }));
+  EXPECT_TRUE(client->is_open());
+}
+
 TEST(Tcp_ListenerPicksAFreePort) {
   TcpListener listener(0);
   EXPECT_TRUE(listener.port() != 0);
   EXPECT_TRUE(listener.Accept() == nullptr);  // 没人连接时立刻返回
+}
+
+TEST(Tcp_PartyCanJoinBeforeNextServerFrame) {
+  // 一桌人几乎同时进房，服务端在下一帧才调用 Accept。
+  TcpListener listener(0, "127.0.0.1");
+  std::vector<std::unique_ptr<TcpChannel>> guests;
+  for (int i = 0; i < kMaxPlayers; ++i) {
+    guests.push_back(TcpChannel::Connect("127.0.0.1", listener.port(), 1500));
+  }
+  std::vector<std::unique_ptr<MessageChannel>> accepted;
+  EXPECT_TRUE(PumpUntil([&] {
+    auto guest = listener.Accept();
+    if (guest) accepted.push_back(std::move(guest));
+  }, [&] { return accepted.size() == guests.size(); }));
+  EXPECT_EQ(accepted.size(), static_cast<std::size_t>(kMaxPlayers));
 }
 
 TEST(Tcp_MessagesTravelBothWays) {
@@ -185,6 +213,106 @@ TEST(Tcp_SocketMoveTransfersOwnership) {
   moved.Close();
   EXPECT_FALSE(moved.valid());
   moved.Close();  // 重复关闭是安全的
+}
+
+TEST(Tcp_PassAssistSurvivesBothDirections) {
+  auto listener = std::make_unique<TcpListener>(std::uint16_t{0});
+  const auto port = listener->port();
+  HostSession host(std::move(listener),
+      [](const std::vector<std::string>& ids, const std::string&) {
+        PlayerSetup first, second;
+        first.character_id = ids.at(0);
+        second.character_id = ids.at(1);
+        first.deck_ids = {"paper_press"};
+        second.deck_ids = {"needle"};
+        return GameContent::Instance().CreateBattle(
+            {first, second}, {"paper_wraith"}, 5);
+      });
+  ClientSession guest(TcpChannel::Connect("127.0.0.1", port));
+  const auto step = [&] { host.Update(); guest.Update(); };
+  EXPECT_TRUE(PumpUntil(step, [&] {
+    return guest.state() == SessionState::kLobby;
+  }));
+  host.SelectCharacter("inkguard");
+  guest.SelectCharacter("blightscribe");
+  EXPECT_TRUE(PumpUntil(step, [&] {
+    return !host.lobby().slots[1].character_id.empty() &&
+           !guest.lobby().slots[0].character_id.empty();
+  }));
+  host.SetReady(true);
+  guest.SetReady(true);
+  EXPECT_TRUE(PumpUntil(step, [&] {
+    return host.state() == SessionState::kInBattle &&
+           guest.state() == SessionState::kInBattle;
+  }));
+  auto* a = host.battle_controller();
+  auto* b = guest.battle_controller();
+  if (!a || !b) return;
+  b->Submit(Command::PassCard(1, 0));
+  EXPECT_TRUE(PumpUntil(step, [&] {
+    return b->snapshot().players[0].hand.size() == 2u;
+  }));
+  EXPECT_EQ(a->snapshot().players[0].hand.back().passed_by, 1);
+  EXPECT_TRUE(SameSnapshot(a->snapshot(), b->snapshot()));
+  a->Submit(Command::PlayCard(0, 1, 0));
+  EXPECT_TRUE(PumpUntil(step, [&] {
+    return b->snapshot().players[0].assist_used;
+  }));
+  EXPECT_EQ(b->snapshot().enemies[0].poison, 1);
+  EXPECT_TRUE(SameSnapshot(a->snapshot(), b->snapshot()));
+}
+
+TEST(Tcp_CoopGlyphBreaksSealOnBothScreens) {
+  auto listener = std::make_unique<TcpListener>(std::uint16_t{0});
+  const auto port = listener->port();
+  HostSession host(std::move(listener),
+      [](const std::vector<std::string>& ids, const std::string&) {
+        PlayerSetup first, second;
+        first.character_id = ids.at(0);
+        second.character_id = ids.at(1);
+        first.deck_ids = {"trace_copy+", "guard_strike"};
+        second.deck_ids = {"trace_copy+", "brushstroke"};
+        return GameContent::Instance().CreateBattle(
+            {first, second}, {"slip_master"}, 5);
+      });
+  ClientSession guest(TcpChannel::Connect("127.0.0.1", port));
+  const auto step = [&] { host.Update(); guest.Update(); };
+  EXPECT_TRUE(PumpUntil(step, [&] {
+    return guest.state() == SessionState::kLobby;
+  }));
+  host.SelectCharacter("inkguard");
+  guest.SelectCharacter("blightscribe");
+  EXPECT_TRUE(PumpUntil(step, [&] {
+    return !host.lobby().slots[1].character_id.empty() &&
+           !guest.lobby().slots[0].character_id.empty();
+  }));
+  host.SetReady(true);
+  guest.SetReady(true);
+  EXPECT_TRUE(PumpUntil(step, [&] {
+    return host.state() == SessionState::kInBattle &&
+           guest.state() == SessionState::kInBattle;
+  }));
+  auto* a = host.battle_controller();
+  auto* b = guest.battle_controller();
+  if (!a || !b) return;
+  a->Submit(Command::PlayCard(0, HandIndexIn(a->snapshot(), 0, "trace_copy+")));
+  EXPECT_TRUE(PumpUntil(step, [&] {
+    return b->snapshot().copybook.progress == 1;
+  }));
+  EXPECT_EQ(b->snapshot().enemies[0].boss_state, BossState::kNormal);
+  b->Submit(Command::PlayCard(1, HandIndexIn(b->snapshot(), 1, "trace_copy+")));
+  EXPECT_TRUE(PumpUntil(step, [&] {
+    return b->snapshot().enemies[0].boss_state == BossState::kSealBroken;
+  }));
+  EXPECT_TRUE(SameSnapshot(a->snapshot(), b->snapshot()));
+  a->Submit(Command::EndTurn(0));
+  b->Submit(Command::EndTurn(1));
+  EXPECT_TRUE(PumpUntil(step, [&] { return b->snapshot().turn_number == 2; }));
+  EXPECT_TRUE(SameSnapshot(a->snapshot(), b->snapshot()));
+  const auto& boss = b->snapshot().enemies[0];
+  EXPECT_EQ(boss.boss_state, BossState::kNormal);
+  EXPECT_EQ(boss.block, 0);
+  EXPECT_EQ(boss.strength, 0);
 }
 
 TEST(Tcp_FullBattleOverRealSockets) {

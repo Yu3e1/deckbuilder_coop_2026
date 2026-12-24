@@ -51,8 +51,6 @@ cmake --build build-lantern --config Release --target campaign_sim
 
 [模拟程序](../tests/sim/campaign_sim.cc)用同一套规则选路、选牌和打牌。结果仅适用于这套自动策略及默认难度。真人、多人和高难度的通关率尚未测量。不同标准库的随机数分布实现也可能造成差异。
 
-## 答辩时可以演示什么
-
-先用执灯人出 3 张牌，再换砚卫做同一件事。两个角色共用出牌流程，执灯人重写了 `OnCardPlayed`，砚卫沿用基类的空实现。再展示衔月鲤的 `ChooseIntent` 如何预告下一招，以及 `PerformSpecial` 如何按个人检查 4 张牌。具体代码跳转见[核心类讲解](core-oop.md)。
+## 相关测试
 
 [内容测试](../tests/core/content_test.cc)覆盖回能、伤害、强化与打断。[地图测试](../tests/adventure/campaign_test.cc)检查三章首领和种子选择。[联机测试](../tests/net/online_session_test.cc)用正式练习战验证客机出牌后双方的数字与下一回合的结果。

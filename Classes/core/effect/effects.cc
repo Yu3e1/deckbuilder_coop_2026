@@ -31,12 +31,6 @@ int AttackDamage(const PlayerCharacter& source, const Combatant& target,
          source.BonusAttackDamage(target);
 }
 
-// 用在「队友」牌上的效果需要把 target 当作玩家来用。队友牌的 target 一定
-// 是 AllyOf(source)，所以直接向战斗要，不做类型转换。
-PlayerCharacter& AllyTarget(BattleContext& ctx, PlayerCharacter& source) {
-  return ctx.AllyOf(source);
-}
-
 }  // namespace
 
 DamageEffect::DamageEffect(int amount, int hits)
@@ -428,8 +422,8 @@ std::string CleanseEffect::Describe() const {
 AllyEnergyEffect::AllyEnergyEffect(int amount) : amount_(amount) {}
 
 void AllyEnergyEffect::Apply(BattleContext& ctx, PlayerCharacter& source,
-                             Combatant* /*target*/) const {
-  ctx.GainEnergy(AllyTarget(ctx, source), amount_);
+                             Combatant* target) const {
+  ctx.GainEnergy(ctx.AllyOf(source, target), amount_);
 }
 
 std::string AllyEnergyEffect::Describe() const {
@@ -439,8 +433,8 @@ std::string AllyEnergyEffect::Describe() const {
 AllyDrawEffect::AllyDrawEffect(int count) : count_(count) {}
 
 void AllyDrawEffect::Apply(BattleContext& ctx, PlayerCharacter& source,
-                           Combatant* /*target*/) const {
-  ctx.DrawCards(AllyTarget(ctx, source), count_);
+                           Combatant* target) const {
+  ctx.DrawCards(ctx.AllyOf(source, target), count_);
 }
 
 std::string AllyDrawEffect::Describe() const {
@@ -451,9 +445,9 @@ SharedStatusEffect::SharedStatusEffect(StatusType type, int stacks)
     : type_(type), stacks_(stacks) {}
 
 void SharedStatusEffect::Apply(BattleContext& ctx, PlayerCharacter& source,
-                               Combatant* /*target*/) const {
+                               Combatant* target) const {
   ctx.AddStatus(source, type_, stacks_);
-  PlayerCharacter& ally = AllyTarget(ctx, source);
+  PlayerCharacter& ally = ctx.AllyOf(source, target);
   if (&ally != &source) {
     ctx.AddStatus(ally, type_, stacks_);
   }
@@ -466,9 +460,9 @@ std::string SharedStatusEffect::Describe() const {
 SharedBlockEffect::SharedBlockEffect(int amount) : amount_(amount) {}
 
 void SharedBlockEffect::Apply(BattleContext& ctx, PlayerCharacter& source,
-                              Combatant* /*target*/) const {
+                              Combatant* target) const {
   ctx.GainBlock(source, amount_);
-  PlayerCharacter& ally = AllyTarget(ctx, source);
+  PlayerCharacter& ally = ctx.AllyOf(source, target);
   if (&ally != &source) {
     ctx.GainBlock(ally, amount_);
   }

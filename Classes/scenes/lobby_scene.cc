@@ -10,9 +10,12 @@
 #include "adventure/coop_adventure.h"
 #include "core/content/game_content.h"
 #include "net/message.h"
+#include "net/server_address.h"
 #include "scenes/adventure_flow.h"
 #include "scenes/battle_scene.h"
 #include "scenes/main_menu_scene.h"
+#include "ui/room_code.h"
+#include "ui/coop_input.h"
 #include "ui/ui_helpers.h"
 #include "ui/unit_art.h"
 
@@ -102,6 +105,8 @@ void LobbyScene::update(float /*delta*/) {
   }
   OnlineSession& session = *context_.session;
   session.Update();
+  connection_notice_.Update(this, session, 590, 60);
+  connection_notice_.UpdateResponse(this, session, 258, 640);
 
   if (session.in_adventure()) {
     // 玩的是「冒险」，在场的人都准备好了：一局联机冒险已经开始。
@@ -117,9 +122,15 @@ void LobbyScene::update(float /*delta*/) {
         BattleScene::CreateOnline(context_));
     return;
   }
-  if (StateSignature() != drawn_signature_) {
-    Refresh();
-  }
+  if (StateSignature() == drawn_signature_) return;
+  // 队友选角时，保留按下的按钮，松开后再画最新的房间信息。
+  if (session.state() == SessionState::kLobby &&
+      session.reconnect_seconds() == 0 &&
+      drawn_seat_ == session.local_slot() &&
+      SameLobbyChoices(drawn_lobby_, session.lobby(),
+                       static_cast<std::size_t>(drawn_seat_)) &&
+      PressedControl(dynamic_layer_)) return;
+  Refresh();
 }
 
 std::string LobbyScene::StateSignature() const {
@@ -129,6 +140,7 @@ std::string LobbyScene::StateSignature() const {
   signature += static_cast<char>(session.state());
   signature += static_cast<char>(session.local_slot());
   signature += session.is_dedicated() ? 'S' : 'H';
+  signature += session.reconnect_seconds() > 0 ? 'R' : 'C';
   signature += session.room_code();
   signature += session.refusal();
   return signature;
@@ -146,7 +158,7 @@ std::string LobbyScene::StatusText() const {
     case SessionState::kDisconnected:
       // 对面不让进的时候会先说明原因（房间满了、正在战斗、版本不同）。
       if (!session.refusal().empty()) {
-        return "进不去：" + session.refusal() + "。请点「离开房间」";
+        return session.refusal() + "　请点「离开房间」";
       }
       return session.is_dedicated() ? "和服务器的连接已断开，请离开后重新连接"
                                     : "连接已断开，请离开房间后重新加入";
@@ -154,6 +166,8 @@ std::string LobbyScene::StatusText() const {
     case SessionState::kInBattle:
       break;
   }
+  if (session.reconnect_seconds() > 0)
+    return "暂时无法操作房间。恢复连接后可继续选角、准备。";
   const bool alone = session.lobby().ConnectedCount() < kMinOnlinePlayers;
   if (me.character_id.empty()) {
     return alone ? "房间里只有你，等朋友进来。可以先选一个角色"
@@ -171,6 +185,8 @@ std::string LobbyScene::StatusText() const {
 
 void LobbyScene::Refresh() {
   drawn_signature_ = StateSignature();
+  drawn_seat_ = context_.session->local_slot();
+  drawn_lobby_ = context_.session->lobby();
   dynamic_layer_->removeAllChildren();
 
   // update() 里只读状态；按钮回调里调用会话的方法，下一帧再重画。
@@ -178,32 +194,57 @@ void LobbyScene::Refresh() {
   const GameContent& content = GameContent::Instance();
   const LobbyState& lobby = session->lobby();
   const std::size_t local = static_cast<std::size_t>(session->local_slot());
-  const bool in_room = session->state() == SessionState::kLobby ||
-                       session->state() == SessionState::kWaitingForGuest;
+  const bool in_room = session->reconnect_seconds() == 0 &&
+                       (session->state() == SessionState::kLobby ||
+                        session->state() == SessionState::kWaitingForGuest);
 
   // ---- 顶部：连着谁、房间号 ----
   // 对面是房主还是独立服务器，要握手之后才知道，所以这行字每次重画。
   const bool dedicated = session->is_dedicated();
   std::string address_text = context_.address_text;
   if (!session->is_host()) {
-    address_text = context_.internet
-                       ? "在线房间"
-                       : (dedicated ? "已连接到独立服务器：" : "已连接到房主：") +
-                             context_.remote_address;
+    if (dedicated && context_.remote_address == BuiltInServerAddress()) {
+      address_text = "默认服务器";
+    } else {
+      address_text = (dedicated ? "服务器 " : "房主 ") + context_.remote_address;
+    }
   }
-  auto* address = MakeLabel(address_text, 20.0f, kGoldText);
-  address->setPosition(260.0f, 658.0f);
+  auto* address = MakeLabel(NetworkVersion() + "    " + address_text, 20.0f, kGoldText);
+  FitLabelWidth(address, dedicated ? 354.0f : 835.0f);
+  address->setPosition(258.0f, session->is_host() ? 658.0f : 670.0f);
   dynamic_layer_->addChild(address);
   // 服务器上的房间有房间号：朋友在联机入口填同一个号就进这一间。
   if (!session->room_code().empty()) {
-    auto* code = MakeTitle("房间号 " + session->room_code(), 30.0f, kGoldText);
+    const std::string number = session->room_code();
+    auto* code = MakeTitle("房间号  " + number, 36.0f, kGoldText);
     code->setAnchorPoint(cocos2d::Vec2::ANCHOR_BOTTOM_RIGHT);
-    code->setPosition(1220.0f, 664.0f);
+    code->setPosition(1220.0f, 662.0f);
     dynamic_layer_->addChild(code);
-    auto* code_tip = MakeLabel("把它告诉朋友", 16.0f, kDimText);
-    code_tip->setAnchorPoint(cocos2d::Vec2::ANCHOR_BOTTOM_RIGHT);
-    code_tip->setPosition(1220.0f, 640.0f);
-    dynamic_layer_->addChild(code_tip);
+    auto* tip = MakeLabel(in_room ? "发邀请或四位房号给朋友" : "", 16.0f, kDimText);
+    tip->setAnchorPoint(cocos2d::Vec2::ANCHOR_BOTTOM_RIGHT);
+    tip->setPosition(1220.0f, 640.0f);
+    dynamic_layer_->addChild(tip);
+    if (in_room) {
+      auto* copy = MakeButton("复制房号", cocos2d::Size(144, 48), kOptionColor,
+                             [number, tip] {
+        const bool copied = CopyRoomCode(number);
+        tip->setString(copied ? "已复制，可以发给朋友了" : "请手动复制四位房号");
+        tip->setColor(copied ? kReadyText : kErrorText);
+      });
+      copy->setPosition(cocos2d::Vec2(630, 649));
+      dynamic_layer_->addChild(copy);
+
+      const bool builtin = context_.remote_address == BuiltInServerAddress();
+      auto* invite = MakeButton("复制邀请", cocos2d::Size(152, 48), kAdventureColor,
+                                [number, tip, builtin] {
+        const bool ok = CopyRoomInvite(number, builtin);
+        tip->setString(ok ? (builtin ? "邀请已复制，发给朋友即可" : "已复制邀请，请另行核对地址")
+                          : "复制失败，请发送四位房号");
+        tip->setColor(ok ? kReadyText : kErrorText);
+      });
+      invite->setPosition(cocos2d::Vec2(788, 649));
+      dynamic_layer_->addChild(invite);
+    }
   }
 
   // ---- 四个位置 ----
@@ -239,14 +280,20 @@ void LobbyScene::Refresh() {
       ready->setPosition(16.0f, 16.0f);
       panel->addChild(ready);
     }
-    // 右边是这个位置选的角色的头像；准备好了边是绿的。
+    // 角色变化时只淡入该位置的新头像。
     if (slot.connected && !slot.character_id.empty()) {
       cocos2d::Node* icon =
           MakeUnitIcon(CharacterName(slot.character_id), 88.0f,
                        slot.ready ? kReadyRim : kWaitingRim);
       icon->setPosition(kSeatWidth - 104.0f, 16.0f);
+      if (last_characters_[i] != slot.character_id) {
+        icon->setCascadeOpacityEnabled(true);
+        icon->setOpacity(0);
+        icon->runAction(cocos2d::FadeIn::create(0.14f));
+      }
       panel->addChild(icon);
     }
+    last_characters_[i] = slot.character_id;
     dynamic_layer_->addChild(panel);
   }
 
@@ -282,7 +329,8 @@ void LobbyScene::Refresh() {
     mechanic->setPosition(14, 62);
     panel->addChild(mechanic);
 
-    if (in_room) {
+    if (in_room && my_character != character_id) {
+      AddPressFeedback(panel);
       panel->setTouchEnabled(true);
       panel->addClickEventListener(
           [session, character_id](cocos2d::Ref* /*sender*/) {
@@ -298,12 +346,14 @@ void LobbyScene::Refresh() {
   const bool can_choose = in_room && session->can_choose_encounter();
   std::string encounter_text = "玩什么由房主选择";
   if (dedicated) {
-    encounter_text = "选择玩什么（谁都可以换，换了之后大家要重新准备）";
+    encounter_text = "选择玩法（更换后需重新准备）";
   } else if (session->is_host()) {
     encounter_text = "选择玩什么";
   }
   if (lobby.encounter_id == kAdventureEncounterId) {
-    encounter_text += "    冒险：各人各的牌组和生命，走哪条路投票，战斗一起打";
+    encounter_text += "    冒险时投票选路，一起战斗";
+  } else if (can_choose && lobby.encounter_id == kDefaultCoopEncounterId) {
+    encounter_text += "    第一次玩，推荐选「入门：纸魅」";
   }
   auto* encounter_title = MakeLabel(encounter_text, 20.0f, kDimText);
   encounter_title->setPosition(60.0f, 286.0f);
@@ -336,12 +386,22 @@ void LobbyScene::Refresh() {
     button->setPosition(cocos2d::Vec2(
         60.0f + static_cast<float>(i % 5) * 235.0f,
         230.0f - static_cast<float>(i / 5) * 52.0f));
+    button->setTouchEnabled(can_choose);
     dynamic_layer_->addChild(button);
   }
 
   // ---- 状态和准备按钮 ----
+  if (in_room) {
+    const std::string joined = std::to_string(lobby.ConnectedCount());
+    auto* counts = MakeLabel("在场 " + joined + "/" + std::to_string(lobby.slots.size()) +
+                             "　准备 " + std::to_string(lobby.ReadyCount()) + "/" + joined,
+                             20.0f, kGoldText);
+    counts->setPosition(60, 137);
+    dynamic_layer_->addChild(counts);
+  }
   auto* status = MakeLabel(StatusText(), 22.0f);
-  status->setPosition(60.0f, 136.0f);
+  FitLabelWidth(status, in_room ? 910.0f : 1150.0f);
+  status->setPosition(in_room ? 298.0f : 60.0f, 136.0f);
   dynamic_layer_->addChild(status);
 
   // 主机写给房间里所有人看的一句话：开战失败的原因、有人离开等。
@@ -353,10 +413,14 @@ void LobbyScene::Refresh() {
 
   if (in_room) {
     const bool ready = lobby.slots[local].ready;
+    const bool chosen = !my_character.empty();
     cocos2d::ui::Layout* ready_button = MakeButton(
-        ready ? "取消准备" : "准备", cocos2d::Size(280.0f, 60.0f),
-        ready ? cocos2d::Color3B(150, 60, 44) : cocos2d::Color3B(74, 118, 80),
+        !chosen ? "请先选角色" : ready ? "取消准备" : "准备",
+        cocos2d::Size(280.0f, 60.0f),
+        !chosen ? kOptionColor : ready ? cocos2d::Color3B(150, 60, 44)
+                                      : cocos2d::Color3B(74, 118, 80),
         [session, ready] { session->SetReady(!ready); });
+    ready_button->setTouchEnabled(chosen);
     ready_button->setPosition(cocos2d::Vec2(940.0f, 30.0f));
     dynamic_layer_->addChild(ready_button);
   }

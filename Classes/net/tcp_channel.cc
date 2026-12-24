@@ -28,6 +28,11 @@ void TcpChannel::Send(const Message& message) {
     return;
   }
   try {
+    // 慢连接不能无限积压快照。正常联机消息只有几 KB。
+    if (outgoing_.size() > 2 * kMaxFrameSize) {
+      Close();
+      return;
+    }
     outgoing_ += MakeFrame(EncodeMessage(message));
   } catch (const std::length_error&) {
     Close();  // 消息大得不正常，说明状态已经出错，断开比继续更安全。
@@ -57,10 +62,10 @@ std::vector<Message> TcpChannel::Receive() {
   }
   Flush();
 
-  // 1. 把系统缓冲区里现有的数据全部读出来。
+  // 1. 每轮每条连接最多取 64 KiB。未收完的帧留给下一轮继续拼。
   bool peer_closed = false;
   char buffer[4096];
-  while (true) {
+  for (int i = 0; i < 16; ++i) {
     const int received = socket_.Receive(buffer, sizeof(buffer));
     if (received < 0) {
       peer_closed = true;
@@ -89,7 +94,8 @@ std::vector<Message> TcpChannel::Receive() {
   return messages;
 }
 
-TcpListener::TcpListener(std::uint16_t port) : socket_(Socket::Listen(port)) {}
+TcpListener::TcpListener(std::uint16_t port, const std::string& bind_ip)
+    : socket_(Socket::Listen(port, bind_ip)) {}
 
 std::unique_ptr<MessageChannel> TcpListener::Accept() {
   Socket accepted = socket_.Accept();

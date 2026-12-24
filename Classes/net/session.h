@@ -117,6 +117,9 @@ class ClientSession {
   void Update();
 
   SessionState state() const { return state_; }
+  int reconnect_seconds() const { return host_->reconnect_seconds(); }
+  int response_ms() const { return host_->response_ms(); }
+  bool waiting_for_reply() const { return host_->waiting_for_reply(); }
   // 主机发来的最新房间状态。slots[seat()] 是自己。
   const LobbyState& lobby() const { return lobby_; }
   // 自己坐几号位，也是战斗中的玩家编号。收到 kWelcome 之前是 1。

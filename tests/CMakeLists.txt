@@ -1,5 +1,4 @@
-# 战斗核心、冒险流程和联机模块的单元测试：只编译 Classes/core、
-# Classes/adventure 和 Classes/net，不需要 Cocos2d-x 引擎。
+# 战斗、冒险、联机与界面事件选择测试。绘制部分留给客户端，不需要 Cocos2d-x。
 #
 #   cmake -S tests -B build-tests
 #   cmake --build build-tests --config Debug
@@ -19,7 +18,8 @@ file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS
   ${CMAKE_CURRENT_SOURCE_DIR}/core/*.cc
   ${CMAKE_CURRENT_SOURCE_DIR}/adventure/*.cc
-  ${CMAKE_CURRENT_SOURCE_DIR}/net/*.cc)
+  ${CMAKE_CURRENT_SOURCE_DIR}/net/*.cc
+  ${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cc)
 
 # 被测的源码只编译一遍，测试程序和模拟工具共用。
 add_library(core_objects OBJECT ${CORE_SOURCES})
@@ -27,7 +27,7 @@ target_include_directories(core_objects PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../Classes)
 
 add_executable(core_tests $<TARGET_OBJECTS:core_objects> ${TEST_SOURCES}
-  test_main.cc)
+  ../Classes/ui/boss_hint.cc ../Classes/ui/room_invite.cc test_main.cc)
 target_include_directories(core_tests PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../Classes
   ${CMAKE_CURRENT_SOURCE_DIR})

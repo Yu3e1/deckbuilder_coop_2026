@@ -63,6 +63,16 @@ struct OnlineRoom {
   std::shared_ptr<OnlineSession> guest;
 };
 
+TEST(Online_KeepUpdatingUntilLastSessionIsReleased) {
+  EXPECT_FALSE(OnlineSession::HasActiveSession());
+  OnlineRoom room;
+  EXPECT_TRUE(OnlineSession::HasActiveSession());
+  room.guest.reset();
+  EXPECT_TRUE(OnlineSession::HasActiveSession());
+  room.host.reset();
+  EXPECT_FALSE(OnlineSession::HasActiveSession());
+}
+
 TEST(Online_HostAndGuestShareOneInterface) {
   OnlineRoom room;
   EXPECT_TRUE(room.host->is_host());

@@ -347,8 +347,17 @@ Message SampleCopybookUpdate() {
   return Message::StateUpdate(battle->log().events(), battle->Snapshot());
 }
 
+TEST(Message_RejectsOutOfRoomAndSelfPassSenders) {
+  Message update = SampleCopybookUpdate();
+  CardSnapshot& card = update.snapshot.players[1].hand.back();
+  for (int invalid : {-2, 1, 2, 99}) {
+    card.passed_by = invalid;
+    EXPECT_THROW(DecodeMessage(EncodeMessage(update)), DecodeError);
+  }
+}
+
 TEST(Message_CopybookStrokesAndPassedCardSurviveTheTrip) {
-  EXPECT_EQ(kProtocolVersion, 14);
+  EXPECT_EQ(kProtocolVersion, 16);
   const Message in = SampleCopybookUpdate();
   ExpectRoundTrip(in);
   const Message out = DecodeMessage(EncodeMessage(in));
@@ -371,9 +380,13 @@ TEST(Message_CopybookStrokesAndPassedCardSurviveTheTrip) {
   EXPECT_EQ(out.snapshot.players[0].cards_played, 0);
   EXPECT_EQ(out.snapshot.players[1].cards_played, 1);
   EXPECT_EQ(out.snapshot.players[0].hand.size(), 3u);
+  EXPECT_EQ(out.snapshot.players[0].pass_skill, "护墨");
+  EXPECT_EQ(out.snapshot.players[1].pass_skill, "引毒");
+  EXPECT_FALSE(out.snapshot.players[1].assist_used);
   const int passed = HandIndexIn(out.snapshot, 1, "paper_press");
   EXPECT_TRUE(passed >= 0);
   if (passed >= 0) {
+    EXPECT_EQ(out.snapshot.players[1].hand[static_cast<std::size_t>(passed)].passed_by, 0);
     EXPECT_TRUE(
         out.snapshot.players[1].hand[static_cast<std::size_t>(passed)].stroke ==
         Stroke::kHeng);
@@ -496,6 +509,21 @@ TEST(Message_HelloFromAnotherVersionStillDecodes) {
   const Message new_version = DecodeMessage(new_hello.bytes());
   EXPECT_EQ(new_version.protocol_version, kProtocolVersion + 1);
   EXPECT_TRUE(new_version.room_code.empty());
+}
+
+TEST(Lobby_ProgressOnlyCountsPresentPlayersWithCharacters) {
+  LobbyState lobby;
+  lobby.slots[0].ready = true;
+  lobby.slots[1].connected = true;
+  lobby.slots[1].ready = true;
+  EXPECT_EQ(lobby.ReadyCount(), 0);
+  lobby.slots[1].character_id = "inkguard";
+  EXPECT_EQ(lobby.ReadyCount(), 1);
+  EXPECT_FALSE(lobby.EveryoneReady());
+  lobby.slots[2] = lobby.slots[1];
+  EXPECT_TRUE(lobby.EveryoneReady());
+  lobby.slots[2].connected = false;
+  EXPECT_EQ(lobby.ReadyCount(), 1);
 }
 
 TEST(Lobby_EveryoneReadyNeedsTwoAndCountsOnlyThosePresent) {

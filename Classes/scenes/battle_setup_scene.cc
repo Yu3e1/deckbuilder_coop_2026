@@ -48,6 +48,7 @@ bool BattleSetupScene::init() {
     cocos2d::ui::Layout* panel = MakePanel(character_size, kOptionColor);
     panel->setPosition(
         cocos2d::Vec2(60.0f + static_cast<float>(i) * kChoiceStep, 360.0f));
+    AddPressFeedback(panel);
     panel->setTouchEnabled(true);
     panel->addClickEventListener([this, i](cocos2d::Ref* /*sender*/) {
       selected_character_ = i;
@@ -74,6 +75,7 @@ bool BattleSetupScene::init() {
     panel->setPosition(cocos2d::Vec2(
         60.0f + static_cast<float>(i % 4) * kChoiceStep,
         214.0f - static_cast<float>(i / 4) * 80.0f));
+    AddPressFeedback(panel);
     panel->setTouchEnabled(true);
     panel->addClickEventListener([this, i](cocos2d::Ref* /*sender*/) {
       selected_encounter_ = i;

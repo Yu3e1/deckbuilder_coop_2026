@@ -1,279 +1,136 @@
 #include "scenes/internet_menu_scene.h"
 
-#include <cstddef>
-#include <utility>
-
 #include "net/message.h"
 #include "net/server_address.h"
-#include "net/socket.h"
-#include "net/tcp_channel.h"
-#include "scenes/lobby_scene.h"
-#include "scenes/main_menu_scene.h"
-#include "scenes/online_context.h"
+#include "ui/theme.h"
 #include "ui/ui_helpers.h"
+#include "ui/unit_art.h"
 
 namespace deckbuilder {
 
-namespace {
-
-const cocos2d::Color3B kPanelColor(47, 43, 39);
-const cocos2d::Color3B kKeyColor(66, 59, 52);
-const cocos2d::Color3B kDimText(172, 164, 150);
-const cocos2d::Color3B kErrorText(255, 110, 110);
-const cocos2d::Color3B kStatusText(232, 196, 110);
-// 握手发出去以后最多等服务器这么久。
-constexpr float kAnswerTimeoutSeconds = 6.0f;
-
-// 这一次用哪个服务器地址：资源文件夹里有换地址的小文件就看它，否则用
-// 写在程序里的。
-std::string OnlineServerAddress() {
-  cocos2d::FileUtils* files = cocos2d::FileUtils::getInstance();
-  std::string text;
-  if (files->isFileExist(kServerAddressFileName)) {
-    text = files->getStringFromFile(kServerAddressFileName);
-  }
-  return ChooseServerAddress(text);
-}
-
-}  // namespace
-
 bool InternetMenuScene::init() {
-  if (!cocos2d::Scene::init()) {
-    return false;
+  return InitMenu(true);
+}
+
+// 默认只需要建房和输号。地址、端口与指定存档房收在更多设置里。
+void OnlineMenuScene::BuildQuickMenu() {
+  using namespace cocos2d;
+  quick_ = Node::create();
+  addChild(quick_);
+  const Color3B dim(197, 185, 164);
+  const Color3B secondary(73, 63, 54);
+  auto* title = MakeLabel("在线联机", 42, theme::kPaper);
+  title->setPosition(60, 635);
+  quick_->addChild(title);
+  auto* subtitle = MakeLabel("2 至 4 人", 20, theme::kGold);
+  subtitle->setPosition(262, 646);
+  quick_->addChild(subtitle);
+  server_label_ = MakeLabel("", 18, dim);
+  server_label_->setPosition(62, 594);
+  quick_->addChild(server_label_);
+  auto* settings = MakeButton("更多设置", Size(178, 48), secondary,
+                              [this] { ShowQuickMenu(false); });
+  settings->setPosition(Vec2(1042, 619));
+  quick_->addChild(settings);
+
+  auto* host = MakePanel(Size(540, 420), theme::kBoard);
+  host->setPosition(Vec2(60, 150));
+  quick_->addChild(host);
+  auto* host_title = MakeLabel("邀请朋友", 34, theme::kPaper);
+  host_title->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+  host_title->setPosition(270, 360);
+  host->addChild(host_title);
+
+  // 只让头像轻轻落下。按钮和输入框在首帧就可以点。
+  const char* names[] = {"砚卫", "蚀师", "刻印师", "执灯人"};
+  for (int i = 0; i < 4; ++i) {
+    auto* icon = MakeUnitIcon(names[i], 92, Color3B(178, 143, 87));
+    const float x = 62.0f + 108.0f * i;
+    const float y = (i == 1 || i == 2) ? 213.0f : 202.0f;
+    icon->setPosition(x, y + 9);
+    icon->setCascadeOpacityEnabled(true);
+    icon->setOpacity(0);
+    icon->runAction(Sequence::create(DelayTime::create(i * 0.035f),
+        Spawn::create(FadeIn::create(0.16f),
+          EaseSineOut::create(MoveTo::create(0.16f, Vec2(x, y))), nullptr),
+        nullptr));
+    host->addChild(icon);
   }
-  addChild(MakeBackdrop());
 
-  auto* title = MakeLabel("在线联机", 40.0f);
-  title->setPosition(60.0f, 640.0f);
-  addChild(title);
+  auto* help = MakeLabel("建房后点「复制邀请」，发给朋友。", 22, dim);
+  help->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+  help->setPosition(270, 148);
+  host->addChild(help);
+  auto* create = MakeButton("创建房间", Size(362, 66), Color3B(62, 112, 86), [this] {
+    if (!Busy()) Connect(false, "");
+  });
+  create->setPosition(Vec2(89, 38));
+  host->addChild(create);
 
-  auto* tip = MakeLabel(
-      "不用填地址，不在同一个网络也能玩：一个人创建房间，把房间号告诉朋友，"
-      "朋友输入房间号加入。一场 2 到 " +
-          std::to_string(kMaxPlayers) + " 人。",
-      18.0f, kDimText);
-  tip->setPosition(60.0f, 600.0f);
-  addChild(tip);
+  auto* join = MakePanel(Size(580, 420), theme::kBoard);
+  join->setPosition(Vec2(640, 150));
+  quick_->addChild(join);
+  auto* join_title = MakeLabel("输入房间号", 30, theme::kPaper);
+  join_title->setPosition(26, 361);
+  join->addChild(join_title);
 
-  // ---- 左边：创建房间 ----
-  cocos2d::ui::Layout* create_panel =
-      MakePanel(cocos2d::Size(540.0f, 420.0f), kPanelColor);
-  create_panel->setPosition(cocos2d::Vec2(60.0f, 150.0f));
-  addChild(create_panel);
+  for (int i = 0; i < kRoomCodeLength; ++i) {
+    Node* rim = nullptr;
+    auto* box = MakeInputBox(Size(66, 66), &rim);
+    box->setPosition(Vec2(24.0f + 78.0f * i, 269));
+    join->addChild(box);
+    rims_.push_back(rim);
+    auto* digit = MakeLabel("0", 40, theme::kPaper);
+    digit->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+    digit->setPosition(33, 33);
+    digit->setString("");
+    digits_.push_back(digit);
+    box->addChild(digit);
+  }
+  auto* paste = MakeButton("粘贴邀请", Size(214, 54), secondary, [this] { PasteDigits(); });
+  paste->setPosition(Vec2(340, 275));
+  join->addChild(paste);
+  BuildKeypad(quick_, true);
+  auto* tip = MakeLabel("Ctrl+V 粘贴邀请\n回车加入 · Esc 返回", 19, dim);
+  tip->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+  tip->setPosition(447, 179);
+  join->addChild(tip);
+  auto* enter = MakeButton("加入房间", Size(214, 66), Color3B(52, 82, 120),
+                           [this] { JoinRoom(); });
+  enter->setPosition(Vec2(340, 30));
+  join->addChild(enter);
+}
 
-  auto* create_title = MakeLabel("创建房间", 28.0f);
-  create_title->setPosition(24.0f, 360.0f);
-  create_panel->addChild(create_title);
-
-  auto* create_tip = MakeLabel(
-      "新开一间房。进去以后右上角会显示 " +
-          std::to_string(kRoomCodeLength) +
-          " 位房间号，\n把它告诉朋友，等他们加入。\n连你在内最多 " +
-          std::to_string(kMaxPlayers) + " 人。",
-      18.0f, kDimText, 490.0f);
-  create_tip->setAnchorPoint(cocos2d::Vec2::ANCHOR_TOP_LEFT);
-  create_tip->setPosition(24.0f, 340.0f);
-  create_panel->addChild(create_tip);
-
-  auto* create_button =
-      MakeButton("创建房间", cocos2d::Size(300.0f, 64.0f),
-                 cocos2d::Color3B(74, 118, 80), [this] { CreateRoom(); });
-  create_button->setPosition(cocos2d::Vec2(24.0f, 30.0f));
-  create_panel->addChild(create_button);
-
-  // ---- 右边：加入房间 ----
-  cocos2d::ui::Layout* join_panel =
-      MakePanel(cocos2d::Size(580.0f, 420.0f), kPanelColor);
-  join_panel->setPosition(cocos2d::Vec2(640.0f, 150.0f));
-  addChild(join_panel);
-
-  auto* join_title = MakeLabel("加入房间", 28.0f);
-  join_title->setPosition(664.0f, 510.0f);
-  addChild(join_title);
-
-  auto* join_tip = MakeLabel("输入朋友给的 " + std::to_string(kRoomCodeLength) +
-                                 " 位房间号（键盘或下面的按钮）：",
-                             18.0f, kDimText);
-  join_tip->setPosition(664.0f, 478.0f);
-  addChild(join_tip);
-
-  cocos2d::Node* rim = nullptr;
-  cocos2d::ui::Layout* code_box =
-      MakeInputBox(cocos2d::Size(300.0f, 50.0f), &rim);
-  code_box->setPosition(cocos2d::Vec2(664.0f, 418.0f));
-  addChild(code_box);
-  // 字号比标题小一点，用楷体：毛笔字体的数字不好认。
-  code_label_ = MakeLabel("", 25.0f);
-  code_label_->setPosition(12.0f, 8.0f);
-  code_box->addChild(code_label_);
-
-  auto* code_tip = MakeLabel(
-      "房间号在创建房间的人的屏幕右上角。", 14.0f, kDimText, 230.0f);
-  code_tip->setAnchorPoint(cocos2d::Vec2::ANCHOR_TOP_LEFT);
-  code_tip->setPosition(976.0f, 462.0f);
-  addChild(code_tip);
-
-  BuildKeypad();
-
-  auto* join_button =
-      MakeButton("加入房间", cocos2d::Size(230.0f, 64.0f),
-                 cocos2d::Color3B(52, 82, 120), [this] { JoinRoom(); });
-  join_button->setPosition(cocos2d::Vec2(976.0f, 180.0f));
-  addChild(join_button);
-
-  // ---- 底部 ----
-  message_label_ = MakeLabel("", 20.0f, kErrorText, 900.0f);
-  message_label_->setPosition(280.0f, 78.0f);
-  addChild(message_label_);
-
-  auto* back = MakeButton(
-      "返回", cocos2d::Size(180.0f, 64.0f), cocos2d::Color3B(84, 76, 66), [] {
-        cocos2d::Director::getInstance()->replaceScene(MainMenuScene::create());
-      });
-  back->setPosition(cocos2d::Vec2(60.0f, 60.0f));
-  addChild(back);
-
-  // 键盘输入：主键盘的数字、退格、回车。
-  auto* keyboard = cocos2d::EventListenerKeyboard::create();
-  keyboard->onKeyPressed = [this](cocos2d::EventKeyboard::KeyCode code,
-                                  cocos2d::Event* /*event*/) {
-    using KeyCode = cocos2d::EventKeyboard::KeyCode;
-    if (code >= KeyCode::KEY_0 && code <= KeyCode::KEY_9) {
-      const int digit =
-          static_cast<int>(code) - static_cast<int>(KeyCode::KEY_0);
-      AppendDigit(static_cast<char>('0' + digit));
-    } else if (code == KeyCode::KEY_BACKSPACE) {
-      DeleteLastDigit();
-    } else if (code == KeyCode::KEY_ENTER || code == KeyCode::KEY_KP_ENTER) {
-      JoinRoom();
+void OnlineMenuScene::RefreshDigits() {
+  using namespace cocos2d;
+  const std::string server = address_ == BuiltInServerAddress()
+      ? "默认服务器" : "自选服务器  " + address_;
+  server_label_->setString(server + "      " + NetworkVersion());
+  server_label_->setScale(1);
+  FitLabelWidth(server_label_, 908);
+  for (std::size_t i = 0; i < digits_.size(); ++i) {
+    const bool filled = i < room_code_.size();
+    const std::string value = filled ? room_code_.substr(i, 1) : "";
+    rims_[i]->setVisible(i == room_code_.size() || room_code_.size() == digits_.size());
+    auto* label = digits_[i];
+    if (label->getString() == value) continue;
+    label->setString(value);
+    label->stopAllActions();
+    if (filled) {
+      label->setScale(0.88f);
+      label->runAction(EaseSineOut::create(ScaleTo::create(0.11f, 1.0f)));
     }
-  };
-  getEventDispatcher()->addEventListenerWithSceneGraphPriority(keyboard, this);
-
-  RefreshCode();
-  scheduleUpdate();
-  return true;
-}
-
-void InternetMenuScene::update(float delta) {
-  if (pending_ == nullptr) {
-    return;
   }
-  pending_->Update();
-  if (!pending_->refusal().empty()) {
-    // 服务器说了为什么进不去（没有这个房间、满了、正在打）。
-    const std::string reason = pending_->refusal();
-    pending_.reset();
-    ShowError("进不去：" + reason);
-    return;
+  error_label_->setColor(theme::kGold);
+  if (address_ == "127.0.0.1") {
+    error_label_->setString("当前只连接本机。和异地朋友玩，请在更多设置中恢复内置地址。");
+  } else if (room_code_.size() == digits_.size()) {
+    error_label_->setString("房号已填好，按回车加入。按退格可修改末位。");
+  } else {
+    const auto missing = digits_.size() - room_code_.size();
+    error_label_->setString(room_code_.empty() ? "已有邀请？点「粘贴邀请」，核对房号后按回车。"
+                                               : "还差 " + std::to_string(missing) + " 位房号");
   }
-  if (pending_->state() == SessionState::kLobby) {
-    OnlineContext context;
-    context.session = std::move(pending_);
-    context.internet = true;
-    pending_.reset();
-    cocos2d::Director::getInstance()->replaceScene(LobbyScene::Create(context));
-    return;
-  }
-  if (pending_->state() == SessionState::kDisconnected) {
-    pending_.reset();
-    ShowError("和服务器的连接断开了，请再试一次");
-    return;
-  }
-  waited_ += delta;
-  if (waited_ > kAnswerTimeoutSeconds) {
-    pending_.reset();
-    ShowError("服务器没有回应，请过一会儿再试");
-  }
-}
-
-void InternetMenuScene::BuildKeypad() {
-  // 四行三列：1 2 3 / 4 5 6 / 7 8 9 / 清空 0 删除
-  const char keys[] = "123456789C0<";
-  const cocos2d::Size key_size(92.0f, 50.0f);
-  for (int i = 0; i < 12; ++i) {
-    const char key = keys[i];
-    const int row = i / 3;
-    const int column = i % 3;
-    std::string text(1, key);
-    if (key == 'C') {
-      text = "清空";
-    } else if (key == '<') {
-      text = "删除";
-    }
-    auto* button = MakeButton(text, key_size, kKeyColor, [this, key] {
-      if (key == 'C') {
-        room_code_.clear();
-        RefreshCode();
-      } else if (key == '<') {
-        DeleteLastDigit();
-      } else {
-        AppendDigit(key);
-      }
-    });
-    button->setPosition(
-        cocos2d::Vec2(664.0f + static_cast<float>(column) * 104.0f,
-                      354.0f - static_cast<float>(row) * 58.0f));
-    addChild(button);
-  }
-}
-
-void InternetMenuScene::AppendDigit(char digit) {
-  if (room_code_.size() >= static_cast<std::size_t>(kRoomCodeLength)) {
-    return;
-  }
-  room_code_ += digit;
-  RefreshCode();
-}
-
-void InternetMenuScene::DeleteLastDigit() {
-  if (!room_code_.empty()) {
-    room_code_.pop_back();
-    RefreshCode();
-  }
-}
-
-void InternetMenuScene::RefreshCode() {
-  // 末尾的下划线当作光标。
-  code_label_->setString(room_code_ + "_");
-}
-
-void InternetMenuScene::ShowError(const std::string& text) {
-  message_label_->setColor(kErrorText);
-  message_label_->setString(text);
-}
-
-void InternetMenuScene::ShowStatus(const std::string& text) {
-  message_label_->setColor(kStatusText);
-  message_label_->setString(text);
-}
-
-void InternetMenuScene::CreateRoom() { Connect("", false); }
-
-void InternetMenuScene::JoinRoom() {
-  if (room_code_.size() != static_cast<std::size_t>(kRoomCodeLength)) {
-    ShowError("请先输入 " + std::to_string(kRoomCodeLength) +
-              " 位房间号；想新开一间就点左边的「创建房间」");
-    return;
-  }
-  Connect(room_code_, true);
-}
-
-void InternetMenuScene::Connect(const std::string& room_code, bool join_only) {
-  if (pending_ != nullptr) {
-    return;  // 上一次点的还在等答复
-  }
-  try {
-    // 最多等 3 秒，期间界面不会刷新。提示里不带服务器的地址。
-    pending_ = OnlineSession::CreateGuest(
-        TcpChannel::ConnectWithRetry(OnlineServerAddress(), kDefaultPort), room_code,
-        join_only);
-  } catch (const NetworkError& /*error*/) {
-    ShowError("连不上服务器，请检查网络后再试");
-    return;
-  }
-  waited_ = 0.0f;
-  ShowStatus("正在进入房间……");
 }
 
 }  // namespace deckbuilder

@@ -20,12 +20,9 @@
 
 namespace deckbuilder {
 
-// Battle 是规则的唯一执行者。
-//
-// 对外只有两类入口：
-//   - Execute(command)：提交命令，校验通过才结算；
-//   - 只读查询：phase()、Snapshot()、log()。
-// 界面和网络层都改不了战斗状态，只能提交命令。
+// Battle 负责战斗阶段、目标和结算顺序。角色自己管理资源和回合状态。
+// 开战后，玩家通过 Execute 提交命令，外部用 Snapshot 和 log 查看结果。
+// Forfeit 单独处理离队。
 //
 // 对内，Battle 私有继承 BattleContext：效果、遗物、敌人拿到的是
 // BattleContext& 而不是 Battle&，它们能做的事被限制在那个接口里，
@@ -81,13 +78,6 @@ class Battle final : private BattleContext {
   bool IsOver() const;
   BattleSnapshot Snapshot() const;
   const BattleLog& log() const { return log_; }
-  // 订阅事件用。
-  BattleLog& mutable_log() { return log_; }
-
-  // 战斗结束后，冒险模式读取玩家剩余生命。
-  const std::vector<std::unique_ptr<PlayerCharacter>>& players() const {
-    return players_;
-  }
 
  private:
   // ---- BattleContext 的实现 ----
@@ -106,7 +96,7 @@ class Battle final : private BattleContext {
   void AddCardsToDiscard(PlayerCharacter& player, const std::string& card_id,
                          int count) override;
   Enemy* SummonEnemy(const std::string& enemy_id) override;
-  void WriteNextStroke(PlayerCharacter& writer) override;
+  bool WriteNextStroke(PlayerCharacter& writer) override;
   void NoteRelicTriggered(const PlayerCharacter& owner,
                           const std::string& relic_name) override;
   int turn_number() const override { return turn_number_; }
@@ -115,7 +105,7 @@ class Battle final : private BattleContext {
   std::vector<PlayerCharacter*> AlivePlayers() override;
   std::vector<const PlayerCharacter*> Players() const override;
   PlayerCharacter* PlayerAt(PlayerIndex index) override;
-  PlayerCharacter& AllyOf(PlayerCharacter& player) override;
+  PlayerCharacter& AllyOf(PlayerCharacter& player, Combatant* selected) override;
   Enemy* RandomAliveEnemy() override;
 
   // ---- 命令校验和执行（battle_commands.cc）----
@@ -129,7 +119,6 @@ class Battle final : private BattleContext {
   RejectReason ValidateTarget(TargetType type, std::size_t player_index,
                               int target_index) const;
   ActionTarget SelectTarget(const Command& command, TargetType type);
-  void ClearAllySelection();
   void PlayCard(const Command& command);
   void PassCard(const Command& command);
   // 用掉一颗墨丸：不花能量，不算出牌，不带笔画，不触发遗物。
@@ -151,10 +140,10 @@ class Battle final : private BattleContext {
   void EndTurn(PlayerIndex player);
 
   // ---- 成字 ----
-  // writer 写一笔：any_stroke 为 false 时只有 stroke 正好是该写的那一笔才
-  // 算数；为 true 时不论笔画直接写下。写完一个字就结算它的效果、触发
-  // 遗物的「写完一个字」钩子，然后翻到下一个字。
-  void WriteStroke(PlayerCharacter& writer, Stroke stroke, bool any_stroke);
+  // 普通牌按笔画匹配，补笔效果由 WriteNextStroke 取出所需的笔画。
+  bool WriteStroke(PlayerCharacter& writer, Stroke stroke);
+  // 先翻页再结算字效，随后依次通知敌人、玩家、遗物。
+  void CompleteGlyph(PlayerCharacter& writer, const Glyph& glyph);
   // 存活玩家的牌组里（不含消耗堆）每种笔画各有几张。字帖只挑写得出来的字。
   StrokeCounts AvailableStrokes() const;
   // 把字帖现在的字写进日志。skipped：是不是因为搁笔换的。
@@ -170,7 +159,7 @@ class Battle final : private BattleContext {
   void HandleDeath(Combatant& unit);
 
   // ---- 只读快照（battle_snapshot.cc）----
-  PlayerSnapshot DescribePlayer(std::size_t index) const;
+  PlayerSnapshot DescribePlayer(const PlayerCharacter& player) const;
   EnemySnapshot DescribeEnemy(const Enemy& enemy) const;
   GlyphSnapshot DescribeGlyph(const Glyph* glyph) const;
 
@@ -181,12 +170,6 @@ class Battle final : private BattleContext {
 
   std::vector<std::unique_ptr<PlayerCharacter>> players_;
   std::vector<std::unique_ptr<Enemy>> enemies_;
-  std::vector<bool> ended_turn_;  // 每名玩家本回合是否已结束
-  std::vector<bool> passed_card_;  // 每名玩家本回合是否已经递过牌
-  // 正在结算的这张牌（或墨丸）是谁打的、指定给了哪名队友。只在结算期间
-  // 有值，AllyOf 靠它知道「队友」是哪一个。
-  const PlayerCharacter* ally_chooser_ = nullptr;
-  PlayerCharacter* chosen_ally_ = nullptr;
   std::mt19937 rng_;
   // 字帖挑字用的种子。和洗牌分开，启用字帖不会改变洗牌的结果。
   std::uint32_t copybook_seed_;

@@ -22,6 +22,9 @@ enum class IntentType {
   kSpecial,          // 特殊招式：塞废牌、召唤等，说明写在 special 里
 };
 
+// 只公开无法从血量和出牌数推断的状态，供断线重连和提示使用。
+enum class BossState { kNormal, kSecondPhase, kSealBroken };
+
 // 敌人下一步要做什么。玩家操作前就能在界面上看到全部字段。
 struct Intent {
   IntentType type = IntentType::kAttack;
@@ -51,6 +54,7 @@ class Enemy : public Combatant {
 
   const std::string& id() const { return id_; }
   const Intent& intent() const { return intent_; }
+  virtual BossState boss_state() const { return BossState::kNormal; }
 
   // 决定并锁定下一个意图。intent().damage 是不含蓄力的基础伤害。
   void PlanNextIntent(const BattleContext& ctx);

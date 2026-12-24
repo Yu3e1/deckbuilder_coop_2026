@@ -2,6 +2,7 @@
 // 一起，不经过真实网络（真实套接字的那一条在 tcp_test.cc）。
 #include "net/room_server.h"
 
+#include <chrono>
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
@@ -274,6 +275,10 @@ TEST(Server_WrongProtocolVersionIsDropped) {
   bare.Pump({&old_game});
   EXPECT_EQ(old_game.state(), SessionState::kDisconnected);
   EXPECT_TRUE(old_game.refusal().find("版本") != std::string::npos);
+  EXPECT_TRUE(old_game.refusal().find(std::to_string(hello.protocol_version)) !=
+              std::string::npos);
+  EXPECT_TRUE(old_game.refusal().find(std::to_string(kProtocolVersion)) !=
+              std::string::npos);
 }
 
 TEST(Server_MessageBeforeHelloIsDropped) {
@@ -284,6 +289,23 @@ TEST(Server_MessageBeforeHelloIsDropped) {
   EXPECT_FALSE(stranger->is_open());
   EXPECT_EQ(bare.server->player_count(), 0);
   EXPECT_EQ(bare.server->room_count(), 0u);
+}
+
+TEST(Server_UnfinishedHandshakeExpiresWithoutBlockingAnotherGuest) {
+  auto listener = std::make_unique<LoopbackListener>();
+  auto* entry = listener.get();
+  Greeter door(std::move(listener), 4);
+  const auto start = Greeter::Clock::now();
+  auto silent = entry->Connect();
+  EXPECT_TRUE(door.Poll(start).empty());
+  EXPECT_TRUE(door.Poll(start + std::chrono::seconds(9)).empty());
+  EXPECT_TRUE(silent->is_open());
+  auto guest = entry->Connect();
+  guest->Send(Message::Hello());
+  const auto accepted = door.Poll(start + std::chrono::seconds(10));
+  EXPECT_EQ(accepted.size(), 1u);
+  EXPECT_FALSE(silent->is_open());
+  EXPECT_EQ(door.pending_count(), 0u);
 }
 
 TEST(Server_SilentConnectionsCannotHoldTheSeats) {

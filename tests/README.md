@@ -1,22 +1,56 @@
-# tests
+# 《墨渊》自动化测试
 
-`Classes/core/`（战斗规则）、`Classes/adventure/`（冒险流程）和 `Classes/net/`（联机模块）的单元测试。不需要 Cocos2d-x 引擎，也不需要第二台电脑：联机测试用内存通道和本机 127.0.0.1 完成。
+[返回首页](../README.md) · [设计与结算规则](../docs/design.md) · [联机操作](../docs/playing.md#联机步骤)
 
 ## 运行
 
-在仓库根目录执行：
+在项目根目录使用 C++14 编译器和 CMake。测试不需要 Cocos2d-x，也不需要开启游戏或公网服务器。
 
-```bash
-cmake -S tests -B build-tests
-cmake --build build-tests --config Debug
-ctest --test-dir build-tests -C Debug --output-on-failure
+### Windows
+
+以下命令在 Visual Studio 2026 的 Developer PowerShell 中执行。使用 VS 2022 时把生成器换成 `Visual Studio 17 2022`。将三处 `Release` 改成 `Debug` 即可检查调试版。
+
+```powershell
+cmake -S tests -B build-tests -G "Visual Studio 18 2026" -A Win32
+cmake --build build-tests --config Release
+ctest --test-dir build-tests -C Release -V
+.\build-tests\Release\core_tests.exe
 ```
 
-也可以直接运行生成的 `core_tests` 可执行文件，它会逐条列出每个测试的结果，全部通过时返回 0。本版共 499 项测试。
+最后一行可选，用于直接查看每一项测试的结果。只想查看失败信息时，把 CTest 的 `-V` 换成 `--output-on-failure`。
 
-GitHub 上每次推送和每个 PR 会自动在 Windows（MSVC，Win32）和 Linux（GCC）上各跑一遍，配置在 `.github/workflows/tests.yml`。
+### Linux
 
-> CMake 4.x 不需要加 `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`，那个参数只是引擎自带的旧脚本需要。
+```bash
+cmake -S tests -B build-tests -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-tests -j
+ctest --test-dir build-tests -V
+```
+
+### 如何读结果
+
+项目向 CTest 注册了一个名为 `core_tests` 的测试程序，所以汇总显示 `1/1`。程序内部逐条运行 **588 个用例**，全部通过时会显示 `588 / 588 tests passed`，退出码为 0。
+
+| 目录 | 用例数 | 重点 |
+| --- | ---: | --- |
+| `core/` | 261 | 战斗结算、角色和卡牌、遗物、成字、递牌与非法操作 |
+| `adventure/` | 116 | 随机地图、选牌、跨战斗状态、存档与多人冒险 |
+| `net/` | 160 | 消息编解码、房间同步、响应计时、断线重连、本机 TCP |
+| `ui/` | 51 | 手牌布局、点击与目标判断、邀请、角色笔触和首领状态 |
+| **合计** | **588** | **31 个测试源文件** |
+
+### 出牌与递牌的边界条件
+
+[战斗命令测试](core/battle_commands_test.cc)覆盖费用不足、手牌已满、回合结束和多人目标选择。
+
+| 用例 | 观察结果 |
+| --- | --- |
+| `Character_IllegalPlayKeepsCardEnergyAndCount` | 打出一张 2 费牌后，第二张费用不足。越界取牌同样失败，剩余 1 点能量、1 张牌，出牌数为 1 |
+| `Character_FailedPassPreservesCardAndAllowance` | 接收者手牌满时递牌失败，腾出位置后可重试。打出接到的牌时仍能读到递牌者编号 |
+| `Character_TurnFlagsBelongToEachPlayer` | 乙结束回合后甲仍能行动，递牌次数与回合结束标记各自重置 |
+| `Commands_SelfCardSharesBlockWithLowestHpTeammate` | 甲用「对印」，乙有 40 点生命、丙有 20 点生命，三人的护盾依次为 5、0、5 |
+
+[自动化工作流](../.github/workflows/tests.yml)在推送和拉取请求时分别配置 Windows 和 Linux，构建测试程序、执行 CTest 并编译独立服务器。图形客户端另按[构建指南](../docs/build.md)验证。模拟工具按下文单独运行，不计入用例数。
 
 ## 结构
 
@@ -27,7 +61,9 @@ GitHub 上每次推送和每个 PR 会自动在 Windows（MSVC，Win32）和 Lin
 | `test_support.h` | 测试专用的角色、敌人、遗物、牌库，以及搭建战斗的小工具 |
 | `core/combatant_test.cc` | 战斗单位、牌堆、注册表、牌库 |
 | `core/battle_test.cc` | 回合流程、出牌校验、效果结算、遗物、敌人意图、日志、单机控制器 |
-| `core/battle_commands_test.cc` | 压纸的效果顺序、出牌计数、墨丸和手牌的目标校验、队友选择、错简之主的循环 |
+| `core/battle_commands_test.cc` | 压纸的结算顺序、非法出牌、递牌失败、各自回合、墨丸目标、点名队友、对印共享护盾、错简之主的循环 |
+| `core/simulation_test.cc` | 单人队友牌、首领打断时机和出牌统计的规则校验 |
+| `core/assist_test.cc` | 四种递牌援助、同名牌、回合重置、转递和多人受援上限。消息、双端会话和真实 TCP 同步另见 net 下的测试 |
 | `core/coop_test.cc` | 双人合作规则（不涉及网络），包括递牌 |
 | `core/party_test.cc` | 三到四人的规则（不涉及网络）：给队友的牌和递牌指定给谁、有人中途离开、敌人按人数加码、重名时的称呼 |
 | `core/content_test.cc` | 四名角色、专属试牌、基础牌和精修牌、遗物触发时机、`GameContent` 搭建战斗 |
@@ -40,6 +76,14 @@ GitHub 上每次推送和每个 PR 会自动在 Windows（MSVC，Win32）和 Lin
 | `adventure/coop_adventure_test.cc` | 联机冒险的规则（不涉及网络）：各人各的一局和同一张地图、投票（多数、平票听带路人、改票、带路人轮换）、全队的战斗和按人数加码、打赢后各拿各的结果和倒下的人站起来、全队倒下、有人离开和补位置、客机的副本和主机那一局每一步都相同 |
 | `adventure/run_describe.h` | 把一局冒险的状态写成一段文字，用来比较两局是不是一模一样 |
 | `sim/glyph_sim.cc` | 不是测试：「成字」的数值模拟，见下面一节 |
+| `sim/campaign_sim.cc` | 单人冒险、流派和卡牌收益的模拟工具，单独运行 |
+| `ui/battle_input_test.cc` | 拦截重复点击、区分队友的回执、重连时清理未发出的操作 |
+| `ui/coop_input_test.cc` | 避免错选已替换的手牌，处理目标阵亡、受援资格和队友操作 |
+| `ui/hand_layout_test.cc` | 满手牌时的可点击区域、悬停放大与屏幕边界 |
+| `ui/room_code_test.cc` | 保留房号前导零、处理聊天消息、不接受版本不符的邀请 |
+| `ui/room_connection_test.cc` | 取消连接、重试、迟到的旧结果和不同连接方式的报错 |
+| `ui/boss_hint_test.cc` | 个人出牌、全队成字、半血转阶、召唤、重击和重连快照 |
+| `ui/role_ink_test.cc` | 四名角色的事件选择、同职业队友、失效事件和重复播放。只测试规则，绘制效果在游戏中检查 |
 | `net/net_test_support.h` | 内存通道 `LoopbackChannel`、测试用的战斗工厂和观察者 |
 | `net/message_test.cc` | 二进制读写、消息编解码、分帧 |
 | `net/session_test.cc` | 房主开的房间：房间流程、战斗同步、断线；三到四人的房间（位置、准备、有人离开后往前挪、战斗中掉线其余的人接着打）（内存通道） |
@@ -47,12 +91,13 @@ GitHub 上每次推送和每个 PR 会自动在 Windows（MSVC，Win32）和 Lin
 | `net/adventure_sync_test.cc` | 联机冒险的联网部分（内存通道，服务器和房主两种主机）：开局、中途不能加入、投票大家都看得到、战斗结果写进每个人的副本、自己的操作在主机上照做、一路走到结束副本和主机始终一致、全队倒下后回房间再开一局、在地图上和战斗中有人离开、剩一个人接着走、人走光了房间关掉、会话销毁后手里的副本仍然安全 |
 | `net/server_address_test.cc` | 在线联机的服务器地址：写在程序里的默认值、换地址用的小文件怎么读、写得不对时退回默认值 |
 | `net/online_session_test.cc` | `OnlineSession`：房主和客机的统一接口、界面接上之前的事件补发、返回房间、客机使用执灯人打断衔月时的快照同步 |
+| `net/reply_timer_test.cc` | 区分握手与命令响应，处理重复回执、休眠和断连 |
 | `net/resume_test.cc` | 断线后双向续传、重复消息、过期或无效的重连凭据、分帧和长战斗日志 |
-| `net/tcp_test.cc` | 真实套接字：在本机 127.0.0.1 上收发消息、打完一场双人战斗 |
+| `net/tcp_test.cc` | 真实套接字：在本机 127.0.0.1 上收发消息、打完一场双人战斗、验证合作破印与状态重置 |
 
 ## 添加测试
 
-在 `tests/core/`、`tests/adventure/` 或 `tests/net/` 下新建或修改 `*_test.cc`，用 `TEST(名字) { ... }` 写一个测试，重新运行上面的命令即可，不需要手动登记。
+在 `tests/core/`、`tests/adventure/`、`tests/net/` 或 `tests/ui/` 下新建或修改 `*_test.cc`，用 `TEST(名字) { ... }` 写一个测试，重新运行上面的命令即可，不需要手动登记。
 
 ## 数值模拟
 
@@ -78,6 +123,27 @@ build-tests/glyph_sim 1000     # 每组打 1000 场，默认 300
 
 它不判断对错，不会被 `ctest` 运行。
 
+## 6.2 联机与操作回归
+
+本版新增 9 个测试。网络增加 4 个，分别检查准备人数、待确认队列、补发计时和重复消息回执。界面逻辑增加 5 个，覆盖中文短房号、队友状态、递牌提醒、援助通知和操作确认。原有测试也补充了协议号提示与重连过期检查。
+
+在 6.2 的 Windows Win32 构建目录分别运行 Release 与 Debug 测试。独立服务端另有本机回环自检，在 `DeckbuilderServer.exe` 所在目录运行 `.\DeckbuilderServer.exe --check`，程序会创建临时端口，检查两名玩家建房、加入、准备、开战，然后退出。该检查不访问内置公网服务器。
+
+本轮未执行大规模压力测试。游戏主菜单启动、自动化测试和服务端回环自检分别记录。跨电脑联机、系统剪贴板、真实战斗点击和动画仍需实机验证。
+
 ## 关于联机测试
 
-`net/tcp_test.cc` 会在本机临时监听一个系统分配的空闲端口，测试结束即释放，不会占用游戏的 47000 端口。第一次运行时 Windows 防火墙可能弹出提示，允许或取消都不影响测试（连接只在本机内部）。
+[本机 TCP 测试](net/tcp_test.cc)通过 `127.0.0.1` 建立真实套接字连接，系统为测试分配临时端口。内存通道和本机连接可以验证协议与战斗同步，无法检测两台电脑之间的网络隔离、路由和系统防火墙设置。
+
+### 双机局域网验收
+
+以下是实机检查步骤，不计入自动化测试结果。
+
+1. 两台电脑接入允许设备互访的同一局域网，完整解压同一版本的试玩包。A 选择「局域网联机」并创建房间。
+2. B 输入 A 界面显示的完整 IPv4 地址，房间号留空。加入后核对两边的玩家列表，分别选择不同角色并准备。
+3. 选择纸魅。双方各出一张牌，核对本人的手牌和能量、共同敌人的生命与字帖进度。两人依次结束回合，观察敌方行动。
+4. 打完这场战斗，核对结算并返回房间。记录使用的版本、设备及失败步骤，便于复测。
+
+### 手动检查界面
+
+在客户端检查真实鼠标、数字键、Esc 和系统剪贴板粘贴邀请。战斗中连续点击同一张牌，核对能量只扣一次。测试里的界面用例只检查输入判断、布局和事件选择，不覆盖真实渲染和系统输入。

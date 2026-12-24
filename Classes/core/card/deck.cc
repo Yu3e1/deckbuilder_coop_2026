@@ -33,12 +33,12 @@ DrawResult Deck::Draw(int count, std::mt19937& rng) {
     }
     const Card* card = draw_pile_.back();
     draw_pile_.pop_back();
-    if (hand_.size() >= kMaxHandSize) {
+    if (IsHandFull()) {
       // 手牌已满：抽到的牌直接进弃牌堆。
       discard_pile_.push_back(card);
       ++result.overflowed;
     } else {
-      hand_.push_back(card);
+      hand_.push_back({card, kNoTarget});
       ++result.drawn;
     }
   }
@@ -49,18 +49,18 @@ const Card* Deck::TakeFromHand(std::size_t hand_index) {
   if (hand_index >= hand_.size()) {
     throw std::out_of_range("Deck: hand index out of range");
   }
-  const Card* card = hand_[hand_index];
+  const Card* card = hand_[hand_index].card;
   hand_.erase(hand_.begin() + static_cast<std::ptrdiff_t>(hand_index));
   return card;
 }
 
 void Deck::AddToDiscard(const Card* card) { discard_pile_.push_back(card); }
 
-bool Deck::AddToHand(const Card* card) {
-  if (hand_.size() >= kMaxHandSize) {
+bool Deck::AddToHand(const Card* card, PlayerIndex sender) {
+  if (IsHandFull()) {
     return false;
   }
-  hand_.push_back(card);
+  hand_.push_back({card, sender});
   return true;
 }
 
@@ -68,14 +68,14 @@ void Deck::AddToExhaust(const Card* card) { exhaust_pile_.push_back(card); }
 
 std::vector<const Card*> Deck::CardsInPlay() const {
   std::vector<const Card*> cards = draw_pile_;
-  cards.insert(cards.end(), hand_.begin(), hand_.end());
+  for (const HandCard& slot : hand_) cards.push_back(slot.card);
   cards.insert(cards.end(), discard_pile_.begin(), discard_pile_.end());
   return cards;
 }
 
 int Deck::DiscardHand() {
   const int count = static_cast<int>(hand_.size());
-  discard_pile_.insert(discard_pile_.end(), hand_.begin(), hand_.end());
+  for (const HandCard& slot : hand_) discard_pile_.push_back(slot.card);
   hand_.clear();
   return count;
 }

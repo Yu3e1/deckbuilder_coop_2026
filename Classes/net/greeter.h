@@ -2,7 +2,9 @@
 #ifndef CLASSES_NET_GREETER_H_
 #define CLASSES_NET_GREETER_H_
 
+#include <chrono>
 #include <cstddef>
+#include <map>
 #include <functional>
 #include <memory>
 #include <string>
@@ -40,7 +42,8 @@ class Greeter {
   void set_logger(Logger logger) { logger_ = std::move(logger); }
 
   // 接受新连接，返回这一轮通过握手的连接（按到达顺序）。
-  std::vector<Arrival> Poll();
+  using Clock = std::chrono::steady_clock;
+  std::vector<Arrival> Poll(Clock::time_point now = Clock::now());
 
   // 还在等握手的连接数。
   std::size_t pending_count() const { return pending_.size(); }
@@ -53,7 +56,11 @@ class Greeter {
   Logger logger_;
   std::map<std::string, std::weak_ptr<ResumeChannel::Link>> tickets_;
   // 已连接、还没发 kHello 的连接，按到达顺序排列。
-  std::vector<std::unique_ptr<MessageChannel>> pending_;
+  struct Pending {
+    std::unique_ptr<MessageChannel> channel;
+    Clock::time_point accepted;
+  };
+  std::vector<Pending> pending_;
 };
 
 }  // namespace deckbuilder

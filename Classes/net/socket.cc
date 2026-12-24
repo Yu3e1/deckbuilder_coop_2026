@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "net/server_address.h"
+
 // ---- 平台差异全部集中在这个文件 ----
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -156,7 +158,7 @@ void Socket::Close() {
   }
 }
 
-Socket Socket::Listen(std::uint16_t port) {
+Socket Socket::Listen(std::uint16_t port, const std::string& bind_ip) {
   EnsureNetworkReady();
   const NativeSocket native = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (!IsValidNative(native)) {
@@ -174,13 +176,23 @@ Socket Socket::Listen(std::uint16_t port) {
   sockaddr_in address = {};
   address.sin_family = AF_INET;
   address.sin_addr.s_addr = htonl(INADDR_ANY);
+  if (!bind_ip.empty() &&
+      (!IsGameIpv4(bind_ip) || inet_pton(AF_INET, bind_ip.c_str(), &address.sin_addr) != 1)) {
+    throw NetworkError("监听地址必须是本机完整的 IPv4 地址");
+  }
   address.sin_port = htons(port);
   if (bind(native, reinterpret_cast<const sockaddr*>(&address),
            sizeof(address)) != 0) {
+    if (!bind_ip.empty()) {
+      throw NetworkError("无法监听 " + bind_ip + "，请检查本机网卡和端口 " +
+                         std::to_string(port) + " 是否可用");
+    }
     throw NetworkError("端口 " + std::to_string(port) +
                        " 已被占用，无法创建房间");
   }
-  if (listen(native, 1) != 0 || !SetNonBlocking(native)) {
+  // 几个队友可能在同一帧到达。先让系统接住这些连接，进房人数仍由房间判断。
+  constexpr int kListenBacklog = 16;
+  if (listen(native, kListenBacklog) != 0 || !SetNonBlocking(native)) {
     throw NetworkError("无法开始监听");
   }
   return result;
@@ -191,7 +203,7 @@ Socket Socket::Connect(const std::string& host, std::uint16_t port,
   EnsureNetworkReady();
   const AddressList addresses(host.c_str(), std::to_string(port).c_str(), 0);
   if (addresses.first() == nullptr) {
-    throw NetworkError("地址无效：" + host);
+    throw NetworkError("地址无效：" + host, NetworkError::Kind::kAddress);
   }
 
   const NativeSocket native = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -224,8 +236,10 @@ Socket Socket::Connect(const std::string& host, std::uint16_t port,
     // 第一个参数在 Windows 上被忽略，在 Linux 上要求是最大描述符加 1。
     const int ready = select(static_cast<int>(native) + 1, nullptr, &writable,
                              &failed, &timeout);
-    if (ready <= 0) {
-      throw NetworkError("连接 " + host + " 超时，请检查 IP 和防火墙");
+    if (ready < 0) throw NetworkError("连接中断，请检查网络");
+    if (ready == 0) {
+      throw NetworkError("连接 " + host + " 超时，请检查网络",
+                         NetworkError::Kind::kTimeout);
     }
     int error = 0;
     SocketLength length = sizeof(error);
@@ -325,12 +339,9 @@ std::vector<std::string> LocalIpv4Addresses() {
     if (inet_ntop(AF_INET, &address->sin_addr, text, sizeof(text)) == nullptr) {
       continue;
     }
-    const std::string ip(text);
-    if (ip.compare(0, 4, "127.") != 0) {
-      result.push_back(ip);
-    }
+    result.emplace_back(text);
   }
-  return result;
+  return OrderedLocalAddresses(result);
 }
 
 }  // namespace deckbuilder

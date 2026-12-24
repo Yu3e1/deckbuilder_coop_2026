@@ -17,10 +17,13 @@
 #include "scenes/battle_setup_scene.h"
 #include "scenes/lobby_scene.h"
 #include "scenes/main_menu_scene.h"
+#include "ui/boss_ink.h"
 #include "ui/card_view.h"
+#include "ui/coop_input.h"
 #include "ui/deck_picker.h"
 #include "ui/game_settings.h"
 #include "ui/glossary.h"
+#include "ui/hand_layout.h"
 #include "ui/pill_view.h"
 #include "ui/settings_panel.h"
 #include "ui/theme.h"
@@ -73,17 +76,9 @@ constexpr float kEnemySlotMax = 170.0f;
 const cocos2d::Vec2 kStageCenter(545.0f, 450.0f);
 // 字帖在上方正中。
 const cocos2d::Vec2 kCopybookPosition(380.0f, 540.0f);
-// 手牌排成扇形：扇形的中心、中间那张牌底边的高度、相邻两张最多隔多远、
-// 第一张到最后一张最多隔多远、最边上的牌最多斜多少度。
-const cocos2d::Size kHandCardSize(118.0f, 200.0f);
-constexpr float kHandCenterX = 590.0f;
-constexpr float kHandBaseY = 24.0f;
-constexpr float kHandStepMax = 124.0f;
-constexpr float kHandSpan = 770.0f;
-constexpr float kHandMaxTilt = 10.0f;
-// 鼠标指着的牌放大到这个倍数，底边放在这个高度。
-constexpr float kHoverScale = 1.22f;
-constexpr float kHoverY = 6.0f;
+const cocos2d::Size kHandCardSize(HandLayout::kWidth, HandLayout::kHeight);
+constexpr float kHoverScale = HandLayout::kHoverScale;
+constexpr float kHoverY = HandLayout::kHoverY;
 // 抽牌堆在左下角，弃牌堆在右下角。
 const cocos2d::Vec2 kDrawPilePosition(53.0f, 71.0f);
 const cocos2d::Vec2 kDiscardPilePosition(1219.0f, 71.0f);
@@ -109,7 +104,7 @@ constexpr float kBannerGap = 0.5f;
 constexpr int kHeavyHit = 12;
 constexpr int kSlideActionTag = 201;
 // 打出的牌飞到目标要这么久，伤害在它飞到的时候落下。
-constexpr float kCardFlightTime = 0.16f;
+constexpr float kCardFlightTime = 0.20f;
 // 结算画面等场上的动作播完再多等这么久才出来。
 constexpr float kResultPause = 0.35f;
 
@@ -125,10 +120,42 @@ constexpr float kPillRowX = 1056.0f;
 constexpr float kPillRowY = 252.0f;
 const cocos2d::Color3B kDisabledButtonColor(70, 70, 74);
 
-const char kDefaultHint[] = "点手牌出牌；需要目标的牌先点牌，再点敌人";
-const char kPassHint[] = "点一张手牌递给队友；再点一次「取消递牌」可以取消";
-// 指到队友身上时箭头的颜色（指到敌人身上是红的）。
-const cocos2d::Color4F kAllyAimColor(0.46f, 0.84f, 0.62f, 0.95f);
+const char kDefaultHint[] = "点手牌出牌，多个目标时再选对象";
+
+const PlayerSnapshot* PassSender(const BattleSnapshot& state,
+                                 const CardSnapshot& card) {
+  if (card.passed_by < 0 ||
+      static_cast<std::size_t>(card.passed_by) >= state.players.size()) {
+    return nullptr;
+  }
+  return &state.players[static_cast<std::size_t>(card.passed_by)];
+}
+
+bool CanAssistWith(const PlayerSnapshot& giver, const CardSnapshot& card) {
+  return giver.character_id != Blightscribe::kId ||
+         card.target_type == TargetType::kSingleEnemy ||
+         card.target_type == TargetType::kAllEnemies;
+}
+
+// 印章只附在手牌上方，不挤占费用、笔画和效果说明。
+void AddPassSeal(cocos2d::Node* panel, const std::string& name, bool active) {
+  using namespace cocos2d;
+  const Color4F gold = active ? Color4F(0.96f, 0.82f, 0.54f, 1.0f)
+                             : Color4F(0.70f, 0.68f, 0.62f, 1.0f);
+  const Color4F ink(0.23f, 0.18f, 0.12f, 1.0f);
+  auto* seal = MakeRoundedBox({43, 21}, 3, gold, 1, ink);
+  seal->setPosition(8, kHandCardSize.height - 5);
+  auto* rim = MakeRoundedBox({39, 17}, 2, Color4F(0, 0, 0, 0), 0.7f,
+                             Color4F(0.51f, 0.35f, 0.15f, 0.85f));
+  rim->setPosition(2, 2);
+  seal->addChild(rim);
+  auto* label = MakeTitle(name, 15, Color3B(67, 47, 26));
+  label->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+  label->setPosition(21.5f, 10.5f);
+  FitLabelWidth(label, 35);
+  seal->addChild(label);
+  panel->addChild(seal, 5);
+}
 
 // 名字后面括号里的称呼：「砚卫（3 号位）」→「3 号位」。没有括号时为空。
 std::string SeatSuffix(const std::string& name) {
@@ -271,12 +298,30 @@ PlayerIndex BattleScene::local_player() const {
 void BattleScene::UpdateOnline() {
   OnlineSession& session = *online_.session;
   session.Update();
+  const bool reconnecting = session.reconnect_seconds() > 0;
+  if (reconnecting_ != reconnecting) {
+    reconnecting_ = reconnecting;
+    // 断线前按住的牌、目标以及结束回合的二次确认不能跨过重连。
+    if (input_.CancelUnsent()) last_used_index_ = -1;
+    wait_notice_ = false;
+    selected_card_ = -1;
+    selected_item_ = -1;
+    pass_mode_ = false;
+    end_turn_armed_ = false;
+    replace_controls_ = true;
+    if (!input_.waiting()) ShowHint(DefaultHint(), false);
+    MarkDirty();
+  }
+  connection_notice_.Update(this, session, 690, 695);
+  connection_notice_.UpdateResponse(this, session, 949, 684);
+  hint_label_->setVisible(!connection_notice_.visible());
   switch (session.state()) {
     case SessionState::kInBattle:
       break;
     case SessionState::kDisconnected:
       if (!disconnected_) {
         disconnected_ = true;
+        input_.Reset();
         MarkDirty();
       }
       break;
@@ -375,20 +420,8 @@ void BattleScene::BuildStaticLayout() {
     OnMouseMoved(cocos2d::Vec2(event->getCursorX(), event->getCursorY()));
   };
   mouse->onMouseDown = [this](cocos2d::EventMouse* event) {
-    if (event->getMouseButton() ==
-            cocos2d::EventMouse::MouseButton::BUTTON_RIGHT &&
-        (selected_card_ >= 0 || selected_item_ >= 0 || pass_mode_)) {
-      selected_card_ = -1;
-      selected_item_ = -1;
-      pass_mode_ = false;
-      ShowHint(DefaultHint(), false);
-      MarkDirty();
-    } else if (event->getMouseButton() ==
-                   cocos2d::EventMouse::MouseButton::BUTTON_RIGHT &&
-               pile_view_ != PileView::kNone) {
-      has_pending_pile_view_ = true;
-      pending_pile_view_ = PileView::kNone;
-    }
+    if (event->getMouseButton() == cocos2d::EventMouse::MouseButton::BUTTON_RIGHT)
+      OnKeyPressed(cocos2d::EventKeyboard::KeyCode::KEY_ESCAPE);
   };
   getEventDispatcher()->addEventListenerWithSceneGraphPriority(mouse, this);
 
@@ -421,13 +454,21 @@ void BattleScene::update(float delta) {
       return;
     }
   }
-  if (has_pending_command_) {
-    has_pending_command_ = false;
-    // 单机和房主：结果在这次调用返回前通过 On... 回调送回来。
-    // 客机：命令发给房主，结果在之后某一帧的 UpdateOnline 里到达。
+  if (input_.queued()) {
     if (BattleController* current = controller()) {
-      current->Submit(pending_command_);
+      const bool remote = is_online() && !online_.session->is_host();
+      submitted_at_ = clock_;
+      wait_notice_ = false;
+      current->Submit(input_.Take(remote));
+    } else {
+      input_.Reset();
     }
+  }
+  if (input_.waiting() && !reconnecting_ && !wait_notice_ &&
+      clock_ - submitted_at_ > 0.25f) {
+    wait_notice_ = true;
+    ShowHint(std::string(input_.PendingLabel()) + "，无需重复点击", false);
+    MarkDirty();
   }
   if (settings_dirty_) {
     settings_dirty_ = false;
@@ -444,6 +485,11 @@ void BattleScene::update(float delta) {
     result_waiting_ = false;
     MarkDirty();
   }
+  // 控件松开或移出后，补绘队友操作期间暂缓的那一层。
+  if (refresh_after_press_ && !PressedControl(hand_layer_) &&
+      !PressedControl(action_layer_) && !PressedControl(hud_layer_)) {
+    MarkDirty();
+  }
   if (dirty_) {
     dirty_ = false;
     Refresh();
@@ -453,6 +499,10 @@ void BattleScene::update(float delta) {
 // ---- BattleObserver ----
 
 void BattleScene::OnBattleEvent(const BattleEvent& event) {
+  if (input_.waiting()) input_.Observe(event, LocalPlayerName());
+  if (snapshot_.players.size() > 1 && pending_notice_.empty()) {
+    pending_notice_ = CoopNotice(event, LocalPlayerName());
+  }
   // 事件的文字格式只在 operator<< 里写了一处，界面直接复用。
   std::ostringstream line;
   line << event;
@@ -472,12 +522,33 @@ void BattleScene::OnBattleEvent(const BattleEvent& event) {
     pending_notice_ = "搁笔太久，字帖换成了「" + event.detail + "」";
   }
   ScheduleEventFx(event);
-  MarkDirty();
+  // 事件可能来自队友。等快照确认按钮含义是否改变。
+  dirty_ = true;
 }
 
 void BattleScene::OnSnapshot(const BattleSnapshot& snapshot) {
-  // 局面变了，上一次「再点一次才结束」的提醒作废。
-  end_turn_armed_ = false;
+  float_rows_.clear();
+  const auto seat = static_cast<std::size_t>(local_player());
+  if (!SameBattleChoices(snapshot_, snapshot, seat)) {
+    // 释放鼠标后、下一帧提交前可能收到队友的新快照。不能用旧下标操作新手牌。
+    if (input_.CancelUnsent()) {
+      last_used_index_ = -1;
+      pass_mode_ = false;
+      selected_card_ = -1;
+      selected_item_ = -1;
+      pending_notice_ = "手牌或回合已变化，请重新确认操作";
+    }
+    end_turn_armed_ = false;
+    replace_controls_ = true;
+  }
+  // 递牌接收人改变时，不把原本要给甲的牌自动改送给乙。
+  if (pass_mode_) {
+    const PassOptions before(snapshot_, seat), after(snapshot, seat);
+    if (before.count() != after.count() ||
+        before.only_target() != after.only_target()) {
+      replace_controls_ = true;
+    }
+  }
   // 联机时队友出牌也会带来新快照。只要自己的手牌没变，就保留已选中的牌，
   // 否则下标可能已经指向另一张牌，必须取消选中。
   const std::size_t local = static_cast<std::size_t>(local_player());
@@ -486,9 +557,13 @@ void BattleScene::OnSnapshot(const BattleSnapshot& snapshot) {
       local < snapshot.players.size()) {
     const std::vector<CardSnapshot>& before = snapshot_.players[local].hand;
     const std::vector<CardSnapshot>& after = snapshot.players[local].hand;
-    keep_selection = before.size() == after.size();
+    keep_selection = before.size() == after.size() &&
+                     snapshot.turn_number == snapshot_.turn_number &&
+                     !snapshot.players[local].ended_turn && snapshot.players[local].alive;
     for (std::size_t i = 0; keep_selection && i < before.size(); ++i) {
-      keep_selection = before[i].id == after[i].id;
+      keep_selection = before[i].id == after[i].id &&
+                       before[i].upgraded == after[i].upgraded &&
+                       before[i].passed_by == after[i].passed_by;
     }
   }
   // 选中的墨丸同理：自己的墨丸没变才保留。
@@ -497,8 +572,9 @@ void BattleScene::OnSnapshot(const BattleSnapshot& snapshot) {
       local < snapshot.players.size()) {
     const std::vector<ItemSnapshot>& before = snapshot_.players[local].items;
     const std::vector<ItemSnapshot>& after = snapshot.players[local].items;
-    keep_item =
-        before.size() == after.size() && !snapshot.players[local].ended_turn;
+    keep_item = before.size() == after.size() &&
+                snapshot.turn_number == snapshot_.turn_number &&
+                snapshot.players[local].alive && !snapshot.players[local].ended_turn;
     for (std::size_t i = 0; keep_item && i < before.size(); ++i) {
       keep_item = before[i].id == after[i].id;
     }
@@ -511,20 +587,31 @@ void BattleScene::OnSnapshot(const BattleSnapshot& snapshot) {
     selected_item_ = -1;
   }
   if (pass_mode_ && !CanPassCard()) {
-    // 递不了了（例如队友都倒下了）：正等着选队友的那张牌也放下。
+    // 取消旧点击，以免松开时从递牌变成了自己出牌。
+    replace_controls_ = true;
+    if (!BattleIsOver()) pending_notice_ = "没有队友能接牌，已取消递牌";
     pass_mode_ = false;
     selected_card_ = -1;
   }
-  if (!pending_notice_.empty()) {
+  // 队友出牌会刷新快照，但不能把递牌指引改成普通出牌指引。
+  if (pass_mode_) {
+    ShowHint(DefaultHint(), false);
+    pending_notice_.clear();
+  } else if (!pending_notice_.empty()) {
     ShowHint(pending_notice_, false);
     pending_notice_.clear();
+  } else if (end_turn_armed_) {
+    ShowHint("还有能量，再点一次确认结束回合", false);
   } else if (!keep_selection && !keep_item) {
     ShowHint(DefaultHint(), false);
   }
-  MarkDirty();
+  dirty_ = true;
 }
 
 void BattleScene::OnCommandRejected(RejectReason reason) {
+  input_.Reset();
+  pulse_energy_ = reason == RejectReason::kNotEnoughEnergy;
+  last_used_index_ = -1;
   // 被拒绝的操作不消耗能量和卡牌，这里只需要告诉玩家原因。
   selected_card_ = -1;
   selected_item_ = -1;
@@ -555,11 +642,26 @@ float BattleScene::TakeFaceDelay(const std::string& name) {
   return std::max(0.0f, delay);
 }
 
+void BattleScene::ScheduleRoleInk(const BattleEvent& event, float delay) {
+  for (const auto& player : snapshot_.players) {
+    const auto mark = RoleInk::Choose(player, event);
+    if (mark == RoleInk::Mark::kNone) continue;
+    // 毒墨落在受术者身上，其余笔触跟随角色本人。
+    const auto& name = mark == RoleInk::Mark::kVenom ? event.target : player.name;
+    auto* view = UnitByName(name);
+    if (view && !view->fallen() && role_ink_[name].Start(mark, fx_time_)) {
+      view->PlayRoleInk(mark, delay);
+    }
+  }
+}
+
 void BattleScene::ScheduleEventFx(const BattleEvent& event) {
   // 一次操作带来的一串事件在同一帧里到达。这里不让它们同时播，而是排在
   // 一条时间线上：fx_time_ 是下一件事开始的时刻，每排一件就往后推一点。
   fx_time_ = std::max(fx_time_, clock_);
   const float delay = fx_time_ - clock_;
+  // 与原有动作同时播放，不推迟下一张牌或下一个敌人的行动。
+  ScheduleRoleInk(event, delay);
   switch (event.type) {
     case EventType::kTurnStart: {
       enemy_acting_ = event.detail == kEnemyPhaseText;
@@ -574,23 +676,45 @@ void BattleScene::ScheduleEventFx(const BattleEvent& event) {
     }
     case EventType::kEnemyAction:
       if (UnitView* actor = UnitByName(event.source)) {
-        actor->PlayLunge(delay);
+        actor->PlayEnemyAction(delay);
       }
-      // 它的下一个意图等它这次出手的时候再换上去。
-      unit_fx_until_[event.source] = fx_time_;
       fx_time_ += 0.2f;
+      break;
+    case EventType::kIntentChosen:
+      // 旧招执行完再显示新招，跨过半血时也不能提前替换。
+      unit_fx_until_[event.source] = fx_time_;
       break;
     case EventType::kCardPlayed:
       if (event.source == LocalPlayerName()) {
         card_fx_.push_back({event.detail, event.target, delay});
+        hovered_card_ = -1;
       }
       // 这张牌第一次打出伤害时，出牌的人往前冲一下。
       lunge_source_ = event.source;
       fx_time_ += kCardFlightTime;
       break;
+    case EventType::kAssist: {
+      // 按座位找接牌者，避免两个相同角色的动效落在同一人身上。
+      if (event.value < 0 ||
+          static_cast<std::size_t>(event.value) >= player_views_.size()) break;
+      auto* receiver = player_views_[static_cast<std::size_t>(event.value)];
+      receiver->PlayInk(UnitView::Ink::Assist, delay);
+      SpawnFloatText(float_layer_, event.detail,
+                     receiver->HeadPosition() + cocos2d::Vec2(34, -33),
+                     cocos2d::Color3B(244, 207, 139), 21.0f, delay);
+      fx_time_ += 0.10f;
+      break;
+    }
     case EventType::kCardPassed:
       if (event.source == LocalPlayerName()) {
         card_fx_.push_back({event.detail, event.target, delay});
+        hovered_card_ = -1;
+      } else if (event.target == LocalPlayerName()) {
+        if (const auto* receiver = UnitByName(event.target)) {
+          SpawnFloatText(float_layer_, "接牌 · " + event.detail,
+                         receiver->HeadPosition() + cocos2d::Vec2(0, 8),
+                         cocos2d::Color3B(160, 217, 180), 19.0f, delay);
+        }
       }
       break;
     case EventType::kItemUsed:
@@ -629,7 +753,8 @@ void BattleScene::ScheduleEventFx(const BattleEvent& event) {
     case EventType::kHealed:
     case EventType::kBlockGained:
       SpawnEventText(event, delay);
-      if (event.value > 0) {
+      if (event.value > 0 && (event.type == EventType::kHealed ||
+                              !role_ink_[event.target].ReplacesGuard(fx_time_))) {
         if (auto* target = UnitByName(event.target)) {
           target->PlayInk(event.type == EventType::kHealed ? UnitView::Ink::Heal
                                                           : UnitView::Ink::Guard,
@@ -694,18 +819,25 @@ void BattleScene::SpawnEventText(const BattleEvent& event, float delay) {
   if (unit == nullptr) {
     return;  // 例如刚被召唤出来、还没画过的敌人
   }
-  // 连着几条左右错开一点，不会叠成一团。
-  float shift = static_cast<float>(float_burst_ % 3) * 26.0f - 26.0f;
+  // 同一角色同一批结算可能先后收到牌面护盾和护墨。纵向分行，
+  // 让四人局最左边的角色也能完整看到每个数字。
+  const int row = float_rows_[event.target]++ % 3;
+  const float rise = row == 0 ? 0.0f : (row == 1 ? 34.0f : 65.0f);
+  float shift = 0.0f;
   if (snapshot_.players.size() == 1 && snapshot_.enemies.size() == 1) {
     shift += unit->is_enemy() ? -120.0f : 120.0f;
   }
-  ++float_burst_;
   const bool heavy = event.value >= kHeavyHit &&
                      event.type != EventType::kBlockGained &&
                      event.type != EventType::kHealed;
-  SpawnFloatText(float_layer_, text,
-                 unit->HeadPosition() + cocos2d::Vec2(shift, 0.0f), color,
-                 heavy ? 35.0f : 25.0f, delay);
+  // 多人局上方有字帖，护盾数值从下摆处飘起，避开脸和手中的灯。
+  auto origin = unit->HeadPosition();
+  if (event.type == EventType::kBlockGained && !unit->is_enemy() &&
+      snapshot_.players.size() > 1) {
+    origin = unit->getPosition() + cocos2d::Vec2(0, 23);
+  }
+  SpawnFloatText(float_layer_, text, origin + cocos2d::Vec2(shift, rise),
+                 color, heavy ? 35.0f : 25.0f, delay);
 }
 
 void BattleScene::ShowBanner(const std::string& text, float delay) {
@@ -730,7 +862,11 @@ void BattleScene::ShowBanner(const std::string& text, float delay) {
   label->setPosition(size.width / 2, size.height / 2);
   strip->addChild(label);
 
-  const float y = 452.0f;
+  // 首领战把横幅放在状态栏与手牌之间，避免挡住出手和转阶笔触。
+  const bool boss_fight = std::any_of(
+      snapshot_.enemies.begin(), snapshot_.enemies.end(),
+      [this](const EnemySnapshot& e) { return BossHint::Read(e, snapshot_).boss; });
+  const float y = boss_fight ? 238.0f : 452.0f;
   strip->setPosition(cocos2d::Vec2(-kScreenWidth, y));
   strip->setVisible(false);
   banner_layer_->addChild(strip);
@@ -745,23 +881,18 @@ void BattleScene::ShowBanner(const std::string& text, float delay) {
 }
 
 int BattleScene::HandIndexAt(const cocos2d::Vec2& point) const {
-  const float half = kHandCardSize.width / 2;
-  // 正抬着的那张牌比别的大，鼠标还在它身上就不换。
-  if (hovered_card_ >= 0 &&
-      static_cast<std::size_t>(hovered_card_) < hand_slots_.size()) {
-    const HandSlot& slot = hand_slots_[static_cast<std::size_t>(hovered_card_)];
-    if (std::abs(point.x - slot.position.x) <= half * kHoverScale &&
-        point.y <= kHoverY + kHandCardSize.height * kHoverScale) {
-      return hovered_card_;
-    }
-  }
-  // 牌互相压着时，右边的牌在上面，所以从右往左找。
-  for (std::size_t i = hand_slots_.size(); i > 0; --i) {
-    const HandSlot& slot = hand_slots_[i - 1];
-    if (std::abs(point.x - slot.position.x) <= half &&
-        point.y <= slot.position.y + kHandCardSize.height) {
-      return static_cast<int>(i - 1);
-    }
+  // 使用该帧的实际位置、旋转和缩放。牌仍在抽取时不让鼠标抢走入场动画。
+  const auto contains = [this, &point](std::size_t index) {
+    if (index >= hand_panels_.size()) return false;
+    auto* panel = hand_panels_[index];
+    if (!panel->isVisible() || panel->getScale() < 0.96f) return false;
+    const auto p = panel->convertToNodeSpace(point);
+    return cocos2d::Rect(0, 0, kHandCardSize.width, kHandCardSize.height).containsPoint(p);
+  };
+  if (hovered_card_ >= 0 && contains(static_cast<std::size_t>(hovered_card_)))
+    return hovered_card_;
+  for (std::size_t i = hand_panels_.size(); i > 0; --i) {
+    if (contains(i - 1)) return static_cast<int>(i - 1);
   }
   return -1;
 }
@@ -788,6 +919,7 @@ void BattleScene::OnMouseMoved(const cocos2d::Vec2& position) {
   // 结算画面或者牌堆盖在上面时，场上的单位不再弹说明。
   const bool covered = OverlayOpen() || BattleIsOver() || disconnected_;
   hovered_enemy_ = hovered_card_ >= 0 || covered ? -1 : enemy;
+  const int previous_player = hovered_player_;
   hovered_player_ = -1;
   if (hovered_card_ < 0 && hovered_enemy_ < 0 && !covered) {
     for (std::size_t i = 0; i < player_views_.size(); ++i) {
@@ -795,6 +927,11 @@ void BattleScene::OnMouseMoved(const cocos2d::Vec2& position) {
         hovered_player_ = static_cast<int>(i);
       }
     }
+  }
+  // 换目标后撤下上一名队友的报错，提示与当前箭头指向一致。
+  if (!covered && pass_mode_ && selected_card_ >= 0 &&
+      previous_player != hovered_player_) {
+    ShowHint(DefaultHint(), false);
   }
   UpdateAim();
   UpdateTip();
@@ -823,11 +960,11 @@ void BattleScene::PoseHandCard(int index, bool animated) {
     panel->setScale(scale);
     return;
   }
-  constexpr float kTime = 0.08f;
-  panel->runAction(
-      cocos2d::Spawn::create(cocos2d::MoveTo::create(kTime, position),
-                             cocos2d::RotateTo::create(kTime, rotation),
-                             cocos2d::ScaleTo::create(kTime, scale), nullptr));
+  constexpr float kTime = 0.12f;
+  panel->runAction(cocos2d::EaseSineOut::create(cocos2d::Spawn::create(
+      cocos2d::MoveTo::create(kTime, position),
+      cocos2d::RotateTo::create(kTime, rotation),
+      cocos2d::ScaleTo::create(kTime, scale), nullptr)));
 }
 
 void BattleScene::UpdateAim() {
@@ -848,7 +985,7 @@ void BattleScene::UpdateAim() {
     const int index = static_cast<int>(i);
     player_views_[i]->SetAimed(aiming && ally_aiming &&
                                index == hovered_player_ &&
-                               IsLivingTeammate(index));
+                               CanAimAtAlly(index));
   }
   aim_node_->clear();
   if (!aiming) {
@@ -866,7 +1003,7 @@ void BattleScene::UpdateAim() {
   cocos2d::Vec2 to = mouse_;
   bool locked = false;
   if (ally_aiming) {
-    if (IsLivingTeammate(hovered_player_) &&
+    if (CanAimAtAlly(hovered_player_) &&
         static_cast<std::size_t>(hovered_player_) < player_views_.size()) {
       to = player_views_[static_cast<std::size_t>(hovered_player_)]
                ->BodyPosition();
@@ -888,7 +1025,7 @@ void BattleScene::UpdateAim() {
       std::max(from.y, to.y) + (item_aiming ? 60.0f : 150.0f));
   const cocos2d::Color4F color =
       !locked       ? cocos2d::Color4F(0.92f, 0.78f, 0.42f, 0.9f)
-      : ally_aiming ? kAllyAimColor
+      : ally_aiming ? theme::kAllyAim
                     : cocos2d::Color4F(1.0f, 0.36f, 0.26f, 0.95f);
   const auto curve = [&](float t) {
     const float u = 1.0f - t;
@@ -944,8 +1081,10 @@ void BattleScene::UpdateTip() {
     const EnemySnapshot& enemy =
         snapshot_.enemies[static_cast<std::size_t>(hovered_enemy_)];
     if (enemy.alive) {
-      text = "【" + enemy.name + "】下一步「" + enemy.intent.name + "」：" +
-             FormatIntent(enemy.intent, snapshot_);
+      const auto boss = BossHint::Read(enemy, snapshot_);
+      text = "【" + enemy.name + "】下一步「" + enemy.intent.name + "」";
+      if (!boss.broken) text += "：" + FormatIntent(enemy.intent, snapshot_);
+      if (!boss.detail.empty()) text += "\n" + boss.detail;
       const std::string notes =
           StatusNotes(enemy.block, enemy.poison, enemy.strength, enemy.daze,
                       enemy.fracture);
@@ -975,6 +1114,16 @@ void BattleScene::UpdateTip() {
       note = mechanic_notes_.emplace(player.character_id, mechanic).first;
     }
     text = "【" + player.name + "】" + note->second;
+    if (!player.pass_skill.empty()) {
+      text += "\n递牌 · " + player.pass_skill + "　队友出牌后" + player.pass_effect;
+      if (player.alive && !player.ended_turn) {
+        text += "\n能量 " + std::to_string(player.energy) + " · 手牌 " +
+                std::to_string(player.hand.size()) + " · 已出 " +
+                std::to_string(player.cards_played) + " 张";
+        text += player.passed_card ? "\n已递牌" : "\n未递牌";
+        text += player.assist_used ? " · 已获得援助" : " · 本回合尚可受援";
+      }
+    }
     const std::string notes =
         StatusNotes(player.block, player.poison, player.strength, player.daze,
                     player.fracture);
@@ -997,6 +1146,24 @@ void BattleScene::UpdateTip() {
     const CardSnapshot& card =
         hand_slots_[static_cast<std::size_t>(hovered_card_)].card;
     text = KeywordNotes(card.description);
+    const PlayerSnapshot* giver = PassSender(snapshot_, card);
+    const auto& me = snapshot_.players[static_cast<std::size_t>(local_player())];
+    if (pass_mode_ && !me.pass_skill.empty()) {
+      text = "递出 · " + me.pass_skill + "\n队友打出后" + me.pass_effect +
+             (giver ? "\n转递后只保留你的援助。" : "\n每名接牌者每回合限一次。");
+    } else if (giver && !giver->pass_skill.empty()) {
+      std::string note = giver->name + " · " + giver->pass_skill + "\n";
+      if (me.assist_used) {
+        note += "本回合已受援，这张牌仍能正常打出。";
+      } else if (!card.playable) {
+        note += "这张牌无法打出，不触发援助。";
+      } else if (!CanAssistWith(*giver, card)) {
+        note += "此牌不指定敌人，不消耗援助次数。";
+      } else {
+        note += "打出后" + giver->pass_effect + "。\n每回合只可受援一次。";
+      }
+      text = note + (text.empty() ? "" : "\n" + text);
+    }
     const CopybookSnapshot& copybook = snapshot_.copybook;
     const bool wanted =
         copybook.active &&
@@ -1053,7 +1220,11 @@ void BattleScene::UpdateTip() {
       if (x + size.width > kCardTipRightLimit) {
         x = slot.position.x - half - size.width;
       }
-      y = kHoverY + kHandCardSize.height * kHoverScale - size.height;
+      // 多人时利用角色下方的空隙，把较长的援助说明移到牌名上方。
+      const bool show_assist = slot.card.passed_by != kNoTarget || pass_mode_;
+      const float top = show_assist ? kFloorY - 83.0f
+                                    : kHoverY + kHandCardSize.height * kHoverScale;
+      y = top - size.height;
     } else if (place == Place::kBesidePills) {
       x = kPillRowX - size.width - 12.0f;
       y = kPillRowY - 6.0f;
@@ -1074,11 +1245,19 @@ void BattleScene::Refresh() {
       cocos2d::DelayTime::create(std::max(0.0f, fx_time_ - clock_)),
       cocos2d::CallFunc::create([label, phase] { label->setString(phase); }),
       nullptr));
+  // 只保留鼠标正按住的控件层，敌人、队友、字帖和战报正常更新。
+  const bool keep = !replace_controls_ && !disconnected_ &&
+                    !BattleIsOver() && !OverlayOpen();
+  const bool hold_hud = keep && PressedControl(hud_layer_);
+  const bool hold_hand = keep && PressedControl(hand_layer_);
+  const bool hold_actions = keep && PressedControl(action_layer_);
+  refresh_after_press_ = hold_hud || hold_hand || hold_actions;
+  replace_controls_ = false;
   RefreshUnits();
-  RefreshHud();
-  RefreshHand();
+  if (!hold_hud) RefreshHud();
+  if (!hold_hand) RefreshHand();
   RefreshCopybook();
-  RefreshActions();
+  if (!hold_actions) RefreshActions();
   RefreshLog();
   RefreshResult();
   RefreshPileView();
@@ -1122,32 +1301,21 @@ void BattleScene::RefreshUnits() {
     face.fracture = player.fracture;
     face.energy = player.energy;
     face.column_width = kPartyColumn[party];
-    if (party >= kCompactPartySize) {
-      // 三四个人站得密：名字只写角色名，括号里的位置挪到下面的小字里。
-      face.name = UnitBaseName(player.name);
-      const std::string seat = SeatSuffix(player.name);
+    if (coop) {
+      const bool compact = party >= kCompactPartySize;
+      if (compact) face.name = UnitBaseName(player.name);
+      const std::string seat = compact ? SeatSuffix(player.name) : "";
       if (is_local) {
-        face.caption = player.ended_turn || seat.empty() ? "你" : "你 · " + seat;
+        face.caption = player.ended_turn ? "你 · 已结束" :
+                       seat.empty() ? "你" : "你 · " + seat;
       } else {
-        face.caption = seat.empty() ? "队友" : seat;
-      }
-      if (player.ended_turn) {
-        face.caption += " · 已结束";
-      } else if (!is_local) {
-        face.caption += " · 手牌 " + std::to_string(player.hand.size());
-      }
-    } else if (coop) {
-      face.caption = is_local ? "你" : "队友";
-      if (player.ended_turn) {
-        face.caption += " · 已结束回合";
-      } else if (!is_local) {
-        face.caption += " · 手牌 " + std::to_string(player.hand.size());
+        face.caption = AllyCaption(player, seat, pass_mode_);
       }
     }
     player_views_[i]->SetFace(face, TakeFaceDelay(player.name));
     // 正在选队友时，可以选的人脚下亮起光环。
     player_views_[i]->SetTargetable(picking_ally &&
-                                    IsLivingTeammate(static_cast<int>(i)));
+                                    CanAimAtAlly(static_cast<int>(i)));
   }
 
   // 敌人站在右边，只给还活着的留位置；有人倒下或者被召唤出来时，
@@ -1191,6 +1359,17 @@ void BattleScene::RefreshUnits() {
       const auto appear = appear_at_.find(enemy.name);
       if (appear != appear_at_.end()) {
         view->PlayAppear(std::max(0.0f, appear->second - clock_));
+        // 等换位结束再从渊影脚边向新墨滴牵出一缕墨线。
+        if (enemy.id == InkDrop::kId) {
+          for (std::size_t j = 0; j < i; ++j) {
+            const auto& source = snapshot_.enemies[j];
+            if (!source.alive || source.id != AbyssShade::kId) continue;
+            const cocos2d::Vec2 foot(0, 18);
+            BossInk::Connect(stage_layer_, enemy_targets_.at(static_cast<int>(j)) + foot,
+                             target + foot, settle + 0.23f);
+            break;
+          }
+        }
         appear_at_.erase(appear);
       }
       found = enemy_views_.emplace(index, view).first;
@@ -1222,6 +1401,7 @@ void BattleScene::RefreshUnits() {
     face.fracture = enemy.fracture;
     face.has_intent = enemy.alive;
     face.intent = enemy.intent;
+    face.boss = BossHint::Read(enemy, snapshot_);
     face.column_width = std::min(150.0f, slot - 20.0f);
     if (coop && enemy.intent.damage > 0) {
       const PlayerIndex who = enemy.intent.target_player;
@@ -1233,7 +1413,12 @@ void BattleScene::RefreshUnits() {
             "打" + snapshot_.players[static_cast<std::size_t>(who)].name;
       }
     }
-    view->SetFace(face, TakeFaceDelay(enemy.name));
+    float delay = TakeFaceDelay(enemy.name);
+    // 飞牌到位后才亮起最后一段月轮，或揭去封简。
+    if (face.boss.sign != BossHint::Sign::kNone && !enemy_acting_) {
+      delay = std::max(delay, settle);
+    }
+    view->SetFace(face, delay);
     view->SetTargetable(
         enemy.alive &&
         ((selected_card_ >= 0 && !picking_ally) || SelectedItemNeedsTarget()) &&
@@ -1269,6 +1454,13 @@ void BattleScene::RefreshHud() {
   FitLabelWidth(value, 54);
   energy->addChild(value);
   hud_layer_->addChild(energy);
+  if (pulse_energy_) {
+    pulse_energy_ = false;
+    energy->runAction(cocos2d::Sequence::create(
+        cocos2d::ScaleTo::create(0.07f, 1.12f),
+        cocos2d::EaseSineOut::create(cocos2d::ScaleTo::create(0.13f, 1.0f)),
+        nullptr));
+  }
   auto* energy_caption = MakeLabel("能量", 13.0f, kIntentText);
   energy_caption->setAnchorPoint(cocos2d::Vec2::ANCHOR_MIDDLE_TOP);
   energy_caption->setPosition(kDrawPilePosition.x, 133.0f);
@@ -1354,10 +1546,12 @@ void BattleScene::RefreshHud() {
     auto* hit = cocos2d::ui::Layout::create();
     hit->setContentSize(area.size);
     hit->setPosition(area.origin);
-    hit->setTouchEnabled(true);
+    hit->setTouchEnabled(!reconnecting_);
     const int index = static_cast<int>(i);
-    hit->addClickEventListener(
-        [this, index](cocos2d::Ref* /*sender*/) { OnItemClicked(index); });
+    const int shown = AimOptions(snapshot_, local, item.target_type).only_target();
+    hit->addClickEventListener([this, index, shown](cocos2d::Ref*) {
+      OnItemClicked(index, shown);
+    });
     hud_layer_->addChild(hit);
   }
 
@@ -1397,22 +1591,10 @@ void BattleScene::RefreshHud() {
 BattleScene::HandSlot BattleScene::LayoutHandSlot(std::size_t index,
                                                   std::size_t count,
                                                   bool selected) const {
-  // 扇形：中间的牌最高、最正，越往两边越低、越斜。牌多了就互相压住一些。
-  const float last = static_cast<float>(count - 1);
-  const float step =
-      count > 1 ? std::min(kHandStepMax, kHandSpan / last) : 0.0f;
-  const float offset = static_cast<float>(index) - last / 2;
-  const float degrees =
-      last > 0.0f ? std::min(2.2f, kHandMaxTilt / (last / 2)) : 0.0f;
+  const HandLayout pose(index, count, selected);
   HandSlot slot;
-  slot.position.x = kHandCenterX + offset * step;
-  slot.position.y = kHandBaseY - std::min(20.0f, 1.2f * offset * offset);
-  slot.rotation = offset * degrees;
-  if (selected) {
-    // 选中、等着指定目标的牌：摆正并抬高。
-    slot.position.y = kHandBaseY + 26.0f;
-    slot.rotation = 0.0f;
-  }
+  slot.position.set(pose.x, pose.y);
+  slot.rotation = pose.rotation;
   return slot;
 }
 
@@ -1423,24 +1605,42 @@ void BattleScene::SpawnCardGhost(const HandSlot& from,
   ghost->setAnchorPoint(cocos2d::Vec2(0.5f, 0.0f));
   ghost->setPosition(from.position);
   ghost->setRotation(from.rotation);
+  ghost->setScale(from.scale);
+  ghost->setCascadeOpacityEnabled(true);
   card_fx_layer_->addChild(ghost);
   constexpr float kTime = kCardFlightTime;
   constexpr float kEndScale = 0.2f;
   const cocos2d::Vec2 end =
       target - cocos2d::Vec2(0.0f, kHandCardSize.height * kEndScale / 2);
+  // 从实际抬起的位置沿浅弧落向目标，最后一小段淡出。
+  const auto travel = end - from.position;
+  cocos2d::ccBezierConfig arc;
+  arc.controlPoint_1 = from.position + travel * 0.27f + cocos2d::Vec2(0, 36);
+  arc.controlPoint_2 = from.position + travel * 0.76f + cocos2d::Vec2(0, 28);
+  arc.endPosition = end;
   ghost->runAction(cocos2d::Sequence::create(
       cocos2d::DelayTime::create(delay),
       cocos2d::Spawn::create(
-          cocos2d::EaseIn::create(cocos2d::MoveTo::create(kTime, end), 1.6f),
+          cocos2d::EaseSineInOut::create(cocos2d::BezierTo::create(kTime, arc)),
           cocos2d::ScaleTo::create(kTime, kEndScale),
-          cocos2d::RotateTo::create(kTime, 0.0f), nullptr),
+          cocos2d::RotateTo::create(kTime, 0.0f),
+          cocos2d::Sequence::create(cocos2d::DelayTime::create(kTime * 0.65f),
+                                    cocos2d::FadeOut::create(kTime * 0.35f), nullptr),
+          nullptr),
       cocos2d::RemoveSelf::create(), nullptr));
 }
 
 void BattleScene::RefreshHand() {
   // 上一次摆好的手牌：用来判断哪些牌是留下来的（滑到新位置）、哪些是新
   // 抽到的（从抽牌堆飞进来）、哪些离开了手里（飞向目标或弃牌堆）。
-  const std::vector<HandSlot> old = std::move(hand_slots_);
+  std::vector<HandSlot> old = std::move(hand_slots_);
+  for (std::size_t i = 0; i < old.size() && i < hand_panels_.size(); ++i) {
+    auto* visible = hand_panels_[i];
+    if (!visible->isVisible()) continue;
+    old[i].position = visible->getPosition();
+    old[i].rotation = visible->getRotation();
+    old[i].scale = visible->getScale();
+  }
   hand_slots_.clear();
   hand_layer_->removeAllChildren();
   hand_panels_.clear();
@@ -1474,7 +1674,7 @@ void BattleScene::RefreshHand() {
                    fx.delay);
   }
   card_fx_.clear();
-  last_used_index_ = -1;
+  if (!input_.busy()) last_used_index_ = -1;
 
   const std::size_t local = static_cast<std::size_t>(local_player());
   if (local >= snapshot_.players.size()) {
@@ -1499,20 +1699,30 @@ void BattleScene::RefreshHand() {
     const CardSnapshot& card = me.hand[i];
     CardFace face = FaceOf(card);
     face.selected = static_cast<int>(i) == selected_card_;
-    // 打不出的牌画成灰色：能量不够，或者是不能打出的废牌。
-    face.dimmed = !(card.playable && card.cost <= me.energy);
+    face.dimmed = DimHandCard(card, me.energy, pass_mode_);
     face.stroke_wanted = card.stroke != Stroke::kNone && card.stroke == wanted;
 
     cocos2d::ui::Layout* panel = MakeHandCard(face, kHandCardSize);
+    const PlayerSnapshot* giver = PassSender(snapshot_, card);
+    if (giver && !giver->pass_skill.empty()) {
+      const bool available = !me.assist_used && card.playable &&
+                             CanAssistWith(*giver, card);
+      AddPassSeal(panel, giver->pass_skill, available);
+    }
     panel->setAnchorPoint(cocos2d::Vec2(0.5f, 0.0f));
     HandSlot slot = LayoutHandSlot(i, me.hand.size(), face.selected);
     slot.card = card;
+    const AimOptions shown(snapshot_, local, card.target_type);
+    slot.shown_target = shown.only_target();
+    slot.had_ally = card.target_type == TargetType::kAlly && !shown.empty();
 
     const int hand_index = static_cast<int>(i);
-    panel->setTouchEnabled(true);
-    panel->addClickEventListener([this, hand_index](cocos2d::Ref* /*sender*/) {
-      // 牌互相压着时，以鼠标指着（放大）的那张为准。
-      OnCardClicked(hovered_card_ >= 0 ? hovered_card_ : hand_index);
+    AddPressFeedback(panel);
+    panel->setTouchEnabled(!reconnecting_);
+    panel->addClickEventListener([this, hand_index](cocos2d::Ref* sender) {
+      // 面板已按显示层级命中，不能用刷新前缓存的悬停下标替代。
+      if (static_cast<cocos2d::ui::Layout*>(sender)->getScale() >= 0.96f)
+        OnCardClicked(hand_index);
     });
     hand_layer_->addChild(panel, hand_index);
     hand_panels_.push_back(panel);
@@ -1521,6 +1731,7 @@ void BattleScene::RefreshHand() {
     int from = -1;
     for (std::size_t j = 0; !reset && from < 0 && j < old.size(); ++j) {
       if (!used[j] && old[j].card.id == card.id &&
+          old[j].card.passed_by == card.passed_by &&
           old[j].card.upgraded == card.upgraded) {
         from = static_cast<int>(j);
       }
@@ -1534,10 +1745,13 @@ void BattleScene::RefreshHand() {
       panel->setPosition(before.position);
       panel->setRotation(before.rotation);
       if (before.position.distance(slot.position) > 0.5f ||
-          std::abs(before.rotation - slot.rotation) > 0.1f) {
-        panel->runAction(cocos2d::Spawn::create(
+          std::abs(before.rotation - slot.rotation) > 0.1f ||
+          std::abs(before.scale - 1.0f) > 0.01f) {
+        panel->setScale(before.scale);
+        panel->runAction(cocos2d::EaseSineOut::create(cocos2d::Spawn::create(
             cocos2d::MoveTo::create(0.12f, slot.position),
-            cocos2d::RotateTo::create(0.12f, slot.rotation), nullptr));
+            cocos2d::RotateTo::create(0.12f, slot.rotation),
+            cocos2d::ScaleTo::create(0.12f, 1.0f), nullptr)));
       }
     } else {
       panel->setPosition(kDrawPilePosition);
@@ -1676,27 +1890,40 @@ void BattleScene::RefreshCopybook() {
 void BattleScene::RefreshActions() {
   action_layer_->removeAllChildren();
   // 右下角、弃牌堆上面：「结束回合」；双人时它上面再多一个「递牌」。
+  const auto local = static_cast<std::size_t>(local_player());
+  const bool ended = local < snapshot_.players.size() &&
+                     (snapshot_.players[local].ended_turn ||
+                      !snapshot_.players[local].alive);
   const cocos2d::Size size(200.0f, 50.0f);
+  const bool pending = input_.waiting() && wait_notice_;
+  const bool blocked = ended || reconnecting_ || pending || disconnected_;
   cocos2d::ui::Layout* end_turn = MakeButton(
-      end_turn_armed_ ? "确定结束？" : "结束回合", size,
-      end_turn_armed_ ? kSelectedCardColor : cocos2d::Color3B(150, 60, 44),
+      reconnecting_ ? "正在重连" : pending ? input_.PendingLabel() :
+          ended ? "等待队友" :
+          end_turn_armed_ ? "确定结束？" : "结束回合", size,
+      blocked ? kDisabledButtonColor :
+          end_turn_armed_ ? kSelectedCardColor : cocos2d::Color3B(150, 60, 44),
       [this] { OnEndTurnClicked(); });
-  end_turn->setPosition(cocos2d::Vec2(1050.0f, 136.0f));
+  end_turn->setTouchEnabled(!blocked);
+  end_turn->setPosition(cocos2d::Vec2(HandLayout::kActionLeft, 136.0f));
   action_layer_->addChild(end_turn);
   if (snapshot_.players.size() < 2) {
     return;
   }
 
-  const std::size_t local = static_cast<std::size_t>(local_player());
   const bool passed =
       local < snapshot_.players.size() && snapshot_.players[local].passed_card;
-  const std::string text = pass_mode_ ? "取消递牌" : passed ? "已递牌" : "递牌";
-  const cocos2d::Color3B color = pass_mode_      ? kSelectedCardColor
-                                 : CanPassCard() ? kPassButtonColor
-                                                 : kDisabledButtonColor;
+  const PassOptions options(snapshot_, local);
+  const bool available = !blocked && CanPassCard();
+  const std::string text = pass_mode_ ? "取消递牌" : passed ? "已递牌"
+                         : ended ? "递牌" : options.label();
+  const cocos2d::Color3B color = pass_mode_ ? kSelectedCardColor
+                               : available ? kPassButtonColor
+                                           : kDisabledButtonColor;
   cocos2d::ui::Layout* pass = MakeButton(text, cocos2d::Size(200.0f, 44.0f),
                                          color, [this] { OnPassClicked(); });
-  pass->setPosition(cocos2d::Vec2(1050.0f, 196.0f));
+  pass->setTouchEnabled(!blocked && (available || pass_mode_));
+  pass->setPosition(cocos2d::Vec2(HandLayout::kActionLeft, 196.0f));
   action_layer_->addChild(pass);
 }
 
@@ -1770,15 +1997,21 @@ void BattleScene::RefreshResult() {
 
   std::string detail = "共 " + std::to_string(snapshot_.turn_number) + " 回合";
   if (disconnected_) {
-    detail = online_.session->is_dedicated()
-                 ? "和服务器的连接断开了，这场战斗无法继续"
-                 : "和房主的连接断开了，这场战斗无法继续";
+    detail = online_.session->refusal();
+    if (detail.empty()) {
+      detail = online_.session->is_dedicated()
+                   ? "与服务器断开。请等队友回到房间，再用房号加入。"
+                   : "与房主断开。请等房主回到房间，再从局域网联机加入。";
+    }
+    const auto& code = online_.session->room_code();
+    if (!code.empty()) detail += "　房间号 " + code;
   } else if (is_online() && !on_finished_ &&
              !online_.session->can_return_to_lobby()) {
     detail += "    等待房主返回房间";
   }
   auto* detail_label = MakeLabel(detail, 24.0f);
   detail_label->setAnchorPoint(cocos2d::Vec2::ANCHOR_MIDDLE);
+  FitLabelWidth(detail_label, 1100.0f);
   detail_label->setPosition(kScreenWidth / 2, 370.0f);
   result_layer_->addChild(detail_label);
 
@@ -1816,7 +2049,7 @@ void BattleScene::RefreshResult() {
     again->setPosition(left_position);
     result_layer_->addChild(again);
     has_left_button = true;
-  } else if (!disconnected_ && online_.session->can_return_to_lobby()) {
+  } else if (!disconnected_ && !reconnecting_ && online_.session->can_return_to_lobby()) {
     // 只通知会话；下一帧 UpdateOnline 发现状态变了再切换场景。
     // 另一边收到主机发来的房间状态后也会自己切回房间。
     const std::shared_ptr<OnlineSession> session = online_.session;
@@ -1843,7 +2076,8 @@ void BattleScene::RefreshResult() {
 
 void BattleScene::OnCardClicked(int hand_index) {
   const std::size_t local = static_cast<std::size_t>(local_player());
-  if (BattleIsOver() || local >= snapshot_.players.size() || InputLocked()) {
+  if (BattleIsOver() || OverlayOpen() || local >= snapshot_.players.size() ||
+      InputLocked()) {
     return;
   }
   const std::vector<CardSnapshot>& hand = snapshot_.players[local].hand;
@@ -1855,72 +2089,61 @@ void BattleScene::OnCardClicked(int hand_index) {
   end_turn_armed_ = false;
   selected_item_ = -1;
 
-  // 队友不止一个时，给队友的牌和递牌都要再点一下给谁；只有一个队友（或者
-  // 一个都没有）时不用点，规则那边会自己选。
-  const bool choose_ally = LivingTeammateCount() > 1;
+  // 已知无法出牌时立即提示，避免让玩家先选目标再等服务器拒绝。递牌不耗能。
+  if (DimHandCard(card, snapshot_.players[local].energy, pass_mode_)) {
+    OnCommandRejected(card.playable ? RejectReason::kNotEnoughEnergy
+                                    : RejectReason::kUnplayable);
+    return;
+  }
+
+  // 先处理取消。即使队友刚好击倒了一个目标，再点已选中的牌也只会放下它。
+  if (selected_card_ == hand_index) {
+    selected_card_ = -1;
+    ShowHint(DefaultHint(), false);
+    MarkDirty();
+    return;
+  }
+
   if (pass_mode_) {
-    if (choose_ally) {
-      if (selected_card_ == hand_index) {
-        selected_card_ = -1;  // 再点一次放下这张牌，仍然在递牌
-        ShowHint(kPassHint, false);
-      } else {
-        selected_card_ = hand_index;
-        ShowHint("把【" + card.name + "】递给谁？点一名队友（右键取消）",
-                 false);
-      }
+    const PassOptions options(snapshot_, local);
+    if (options.count() == 0) {
+      ShowHint(options.label(), true);
+      return;
+    }
+    if (options.count() > 1) {
+      selected_card_ = hand_index;
+      ShowHint(DefaultHint(), false);
       MarkDirty();
       return;
     }
     pass_mode_ = false;
     selected_card_ = -1;
     last_used_index_ = hand_index;
-    QueueCommand(Command::PassCard(local_player(), hand_index));
+    QueueCommand(Command::PassCard(local_player(), hand_index, options.only_target()));
     return;
   }
 
-  if (card.target_type == TargetType::kAlly && choose_ally) {
-    if (selected_card_ == hand_index) {
-      selected_card_ = -1;  // 再点一次取消选中
-      ShowHint(DefaultHint(), false);
-    } else {
-      selected_card_ = hand_index;
-      ShowHint("已选中【" + card.name + "】，再点一名队友（右键取消）", false);
-    }
+  const auto index = static_cast<std::size_t>(hand_index);
+  if (index >= hand_slots_.size()) return;
+  const AimOptions targets(snapshot_, local, card.target_type);
+  if (hand_slots_[index].had_ally && targets.empty()) {
+    selected_card_ = -1;
+    ShowHint("队友已倒下，本次没有出牌", false);
     MarkDirty();
     return;
   }
-
-  if (card.target_type != TargetType::kSingleEnemy) {
-    selected_card_ = -1;
-    last_used_index_ = hand_index;
-    QueueCommand(Command::PlayCard(local_player(), hand_index));
-    return;
-  }
-
-  // 需要指定敌人。只剩一个敌人时不用再点一次。
-  int alive_count = 0;
-  int only_alive = kNoTarget;
-  for (std::size_t i = 0; i < snapshot_.enemies.size(); ++i) {
-    if (snapshot_.enemies[i].alive) {
-      ++alive_count;
-      only_alive = static_cast<int>(i);
-    }
-  }
-  if (alive_count == 1) {
-    selected_card_ = -1;
-    last_used_index_ = hand_index;
-    QueueCommand(Command::PlayCard(local_player(), hand_index, only_alive));
-    return;
-  }
-
-  if (selected_card_ == hand_index) {
-    selected_card_ = -1;  // 再点一次取消选中
-    ShowHint(DefaultHint(), false);
-  } else {
+  if (targets.needs_choice(hand_slots_[index].shown_target)) {
     selected_card_ = hand_index;
-    ShowHint("已选中【" + card.name + "】，再点一个敌人作为目标", false);
+    const char* choose = card.target_type == TargetType::kAlly
+        ? "再点一名队友" : "再点一个敌人";
+    ShowHint("已选中【" + card.name + "】，" + choose + "（右键取消）", false);
+    MarkDirty();
+    return;
   }
-  MarkDirty();
+  // 没有队友的支援牌沿用规则层的单人效果。
+  selected_card_ = -1;
+  last_used_index_ = hand_index;
+  QueueCommand(Command::PlayCard(local_player(), hand_index, targets.only_target()));
 }
 
 bool BattleScene::SelectedItemNeedsTarget() const {
@@ -1934,7 +2157,7 @@ bool BattleScene::SelectedItemNeedsTarget() const {
              TargetType::kSingleEnemy;
 }
 
-void BattleScene::OnItemClicked(int item_index) {
+void BattleScene::OnItemClicked(int item_index, int shown_target) {
   const std::size_t local = static_cast<std::size_t>(local_player());
   if (BattleIsOver() || OverlayOpen() || local >= snapshot_.players.size() ||
       InputLocked()) {
@@ -1971,25 +2194,22 @@ void BattleScene::OnItemClicked(int item_index) {
     QueueCommand(Command::UseItem(local_player(), item_index));
     return;
   }
-  // 要指定敌人的墨丸再点一次：只剩一个敌人就直接用在它身上。
-  int alive_count = 0;
-  int only_alive = kNoTarget;
-  for (std::size_t i = 0; i < snapshot_.enemies.size(); ++i) {
-    if (snapshot_.enemies[i].alive) {
-      ++alive_count;
-      only_alive = static_cast<int>(i);
-    }
-  }
-  if (alive_count == 1) {
+  const AimOptions targets(snapshot_, local, item.target_type);
+  if (targets.only_target() != kNoTarget && !targets.needs_choice(shown_target)) {
     selected_item_ = -1;
-    QueueCommand(Command::UseItem(local_player(), item_index, only_alive));
+    QueueCommand(Command::UseItem(local_player(), item_index, targets.only_target()));
   } else {
     ShowHint("【" + item.name + "】要指定敌人：点一个敌人", false);
   }
 }
 
 void BattleScene::OnEnemyClicked(int enemy_index) {
-  if (BattleIsOver() || InputLocked()) {
+  if (BattleIsOver() || OverlayOpen() || InputLocked()) return;
+  if (enemy_index < 0 ||
+      static_cast<std::size_t>(enemy_index) >= snapshot_.enemies.size() ||
+      !snapshot_.enemies[static_cast<std::size_t>(enemy_index)].alive) {
+    if (SelectedItemNeedsTarget() || (selected_card_ >= 0 && !SelectedCardNeedsAlly()))
+      ShowHint("这个敌人已倒下，请重新选择目标", false);
     return;
   }
   if (SelectedItemNeedsTarget()) {
@@ -2028,6 +2248,14 @@ void BattleScene::OnPlayerClicked(int player_index) {
     ShowHint("这名队友已经倒下了，换一个人", true);
     return;
   }
+  if (pass_mode_) {
+    const auto reason = PassOptions::Check(
+        snapshot_.players[static_cast<std::size_t>(player_index)]);
+    if (reason != RejectReason::kNone) {
+      ShowHint(ToMessage(reason), true);
+      return;
+    }
+  }
   const int hand_index = selected_card_;
   const bool passing = pass_mode_;
   selected_card_ = -1;
@@ -2053,14 +2281,11 @@ bool BattleScene::SelectedCardNeedsAlly() const {
              TargetType::kAlly;
 }
 
-int BattleScene::LivingTeammateCount() const {
-  int count = 0;
-  for (std::size_t i = 0; i < snapshot_.players.size(); ++i) {
-    if (IsLivingTeammate(static_cast<int>(i))) {
-      ++count;
-    }
-  }
-  return count;
+bool BattleScene::CanAimAtAlly(int index) const {
+  if (!IsLivingTeammate(index)) return false;
+  return !pass_mode_ ||
+         PassOptions::Check(snapshot_.players[static_cast<std::size_t>(index)]) ==
+             RejectReason::kNone;
 }
 
 bool BattleScene::IsLivingTeammate(int player_index) const {
@@ -2118,8 +2343,18 @@ void BattleScene::OnKeyPressed(cocos2d::EventKeyboard::KeyCode key) {
     if (pile_view_ != PileView::kNone) {
       has_pending_pile_view_ = true;
       pending_pile_view_ = PileView::kNone;
-    } else if (selected_card_ >= 0 || selected_item_ >= 0 || pass_mode_ ||
-               end_turn_armed_) {
+      return;
+    }
+    // 先取消鼠标按下的对象。即便在同一帧松开，也不能再触发原来的点击。
+    bool pressed = false;
+    for (auto* layer : {hand_layer_, action_layer_, hud_layer_}) {
+      if (auto* button = PressedControl(layer)) {
+        button->setTouchEnabled(false);
+        pressed = true;
+      }
+    }
+    if (pressed || selected_card_ >= 0 || selected_item_ >= 0 ||
+        pass_mode_ || end_turn_armed_) {
       selected_card_ = -1;
       selected_item_ = -1;
       pass_mode_ = false;
@@ -2284,6 +2519,7 @@ void BattleScene::OnPassClicked() {
   }
   if (pass_mode_) {
     pass_mode_ = false;
+    selected_card_ = -1;
     ShowHint(DefaultHint(), false);
     MarkDirty();
     return;
@@ -2297,9 +2533,10 @@ void BattleScene::OnPassClicked() {
     return;
   }
   pass_mode_ = true;
+  end_turn_armed_ = false;
   selected_card_ = -1;
   selected_item_ = -1;
-  ShowHint(kPassHint, false);
+  ShowHint(DefaultHint(), false);
   MarkDirty();
 }
 
@@ -2313,15 +2550,18 @@ bool BattleScene::CanPassCard() const {
   if (!me.alive || me.ended_turn || me.passed_card || me.hand.empty()) {
     return false;
   }
-  for (std::size_t i = 0; i < snapshot_.players.size(); ++i) {
-    if (i != local && snapshot_.players[i].alive) {
-      return true;
-    }
-  }
-  return false;
+  return PassOptions(snapshot_, local).count() > 0;
 }
 
 bool BattleScene::InputLocked() {
+  if (disconnected_ || reconnecting_ || leaving_ || input_.busy() || OverlayOpen() ||
+      has_pending_pile_view_) return true;
+  const auto local = static_cast<std::size_t>(local_player());
+  if (local >= snapshot_.players.size()) return true;
+  if (snapshot_.players[local].ended_turn || !snapshot_.players[local].alive) {
+    ShowHint(DefaultHint(), false);
+    return true;
+  }
   if (clock_ >= input_lock_until_) {
     return false;
   }
@@ -2330,12 +2570,13 @@ bool BattleScene::InputLocked() {
 }
 
 void BattleScene::QueueCommand(const Command& command) {
-  pending_command_ = command;
-  has_pending_command_ = true;
+  input_.Queue(command);
 }
 
 void BattleScene::ShowHint(const std::string& text, bool is_error) {
   hint_label_->setString(text);
+  hint_label_->setScale(1.0f);
+  FitLabelWidth(hint_label_, is_online() ? 606.0f : 758.0f);
   hint_label_->setColor(is_error ? kErrorText : kHintText);
 }
 
@@ -2350,6 +2591,21 @@ std::string BattleScene::DefaultHint() const {
     if (me.ended_turn) {
       return "你已结束回合，等待队友";
     }
+    if (pass_mode_) {
+      if (CanAimAtAlly(hovered_player_)) {
+        const auto target = static_cast<std::size_t>(hovered_player_);
+        const auto& receiver = snapshot_.players[target];
+        std::string hint = PassHint(me, selected_card_, receiver.name);
+        if (selected_card_ >= 0 &&
+            static_cast<std::size_t>(selected_card_) < me.hand.size()) {
+          const auto note = PassAdvice(me.hand[static_cast<std::size_t>(selected_card_)],
+                                       receiver);
+          if (!note.empty()) hint += " · " + note;
+        }
+        return hint;
+      }
+      return PassHint(me, selected_card_);
+    }
     std::string hint;
     if (me.character_id == LanternKeeper::kId &&
         LanternKeeper::IsLanternTurn(snapshot_.turn_number) &&
@@ -2358,16 +2614,15 @@ std::string BattleScene::DefaultHint() const {
              std::to_string(LanternKeeper::kLightAt) + " · 满后回 1 能量";
     }
     for (const auto& enemy : snapshot_.enemies) {
-      if (!enemy.alive || enemy.id != MoonCarp::kId ||
-          enemy.intent.type != IntentType::kSpecial) continue;
-      int best = 0;
-      for (const auto& player : snapshot_.players) {
-        if (player.alive) best = std::max(best, player.cards_played);
-      }
+      const auto boss = BossHint::Read(enemy, snapshot_);
+      if (boss.sign == BossHint::Sign::kNone) continue;
       if (!hint.empty()) hint += "    ";
-      if (best >= MoonCarp::kBreakAt) return hint + "衔月已打断";
-      return hint + "打断衔月 · 单人出牌 " + std::to_string(best) + "/" +
-             std::to_string(MoonCarp::kBreakAt);
+      if (boss.broken) return hint + boss.note + " · 本次不加盾和蓄力";
+      if (boss.sign == BossHint::Sign::kMoon) {
+        if (!boss.detail.empty()) return hint + boss.detail;
+        return hint + "同一人出满 " + std::to_string(boss.total) + " 张牌可打断衔月";
+      }
+      return hint + (boss.total ? "本回合合力写成一字即可破印" : boss.note);
     }
     if (!hint.empty()) return hint;
   }

@@ -14,7 +14,9 @@
 #include "core/battle/battle_controller.h"
 #include "core/battle/local_battle_controller.h"
 #include "scenes/online_context.h"
+#include "ui/connection_notice.h"
 #include "ui/CocosGUI.h"
+#include "ui/battle_input.h"
 #include "ui/unit_view.h"
 
 namespace deckbuilder {
@@ -104,12 +106,11 @@ class BattleScene : public cocos2d::Scene, public BattleObserver {
   void OnPlayerClicked(int player_index);
   // 选中的牌是不是在等着点一名队友（给队友的牌，或者正要递出去的牌）。
   bool SelectedCardNeedsAlly() const;
-  // 除了自己，还活着的队友有几个。
-  int LivingTeammateCount() const;
   // 这名玩家是不是还活着的队友（不是自己）。
   bool IsLivingTeammate(int player_index) const;
+  bool CanAimAtAlly(int index) const;
   // 点了自己的第几颗墨丸：第一下选中，第二下用掉（要指定敌人的改成点敌人）。
-  void OnItemClicked(int item_index);
+  void OnItemClicked(int item_index, int shown_target);
   // 选中的墨丸是不是要指定一个敌人。没有选中时返回 false。
   bool SelectedItemNeedsTarget() const;
   void OnEndTurnClicked();
@@ -132,8 +133,11 @@ class BattleScene : public cocos2d::Scene, public BattleObserver {
   // 手牌里的一个位置：牌、它底边中点的坐标和倾斜的角度。
   struct HandSlot {
     CardSnapshot card;
+    int shown_target = kNoTarget;  // 按下前看到的唯一目标
+    bool had_ally = false;
     cocos2d::Vec2 position;
     float rotation = 0.0f;
+    float scale = 1.0f;
   };
   // 自己刚打出或递出的一张牌，下次重画手牌时让它飞向目标。
   struct CardFx {
@@ -151,6 +155,7 @@ class BattleScene : public cocos2d::Scene, public BattleObserver {
 
   // 把一条事件对应的动作排到时间线上。
   void ScheduleEventFx(const BattleEvent& event);
+  void ScheduleRoleInk(const BattleEvent& event, float delay);
   // 伤害、回复、护盾这类事件：delay 秒后在目标头顶冒出一行飘字。
   void SpawnEventText(const BattleEvent& event, float delay);
   void ShowBanner(const std::string& text, float delay);
@@ -176,7 +181,11 @@ class BattleScene : public cocos2d::Scene, public BattleObserver {
   void ShowHint(const std::string& text, bool is_error);
   // 没有特别要说的事情时，顶部显示的操作提示。
   std::string DefaultHint() const;
-  void MarkDirty() { dirty_ = true; }
+  // 本地选牌、主动取消等操作改变了按钮含义，需要重画。
+  void MarkDirty() {
+    replace_controls_ = true;
+    dirty_ = true;
+  }
 
   bool is_online() const { return online_.session != nullptr; }
   // 当前的控制器。联机时返回房间后会变成 nullptr，所以每次用之前现取，
@@ -192,8 +201,10 @@ class BattleScene : public cocos2d::Scene, public BattleObserver {
   // 中途退出时的收尾，见 set_on_quit。
   std::function<void()> on_quit_;
   OnlineContext online_;
+  ConnectionNotice connection_notice_;
   // 联机时连接已断开。
   bool disconnected_ = false;
+  bool reconnecting_ = false;
   // 已经开始切换到别的场景，之后不再处理。
   bool leaving_ = false;
 
@@ -259,15 +270,20 @@ class BattleScene : public cocos2d::Scene, public BattleObserver {
   std::string lunge_source_;
   // 每个单位最后一个动作开始的时刻，它的血条到那时再变。
   std::map<std::string, float> unit_fx_until_;
+  std::map<std::string, RoleInk> role_ink_;
   // 被召唤出来的敌人该在什么时刻登场。
   std::map<std::string, float> appear_at_;
   // 战斗已经结束，结算画面在等动作播完。
   bool result_waiting_ = false;
-  // 已经冒了几条飘字：相邻的几条左右错开。
-  int float_burst_ = 0;
+  // 同一批事件中，各单位的飘字分别排到第几行。
+  std::map<std::string, int> float_rows_;
   bool dirty_ = false;
-  bool has_pending_command_ = false;
-  Command pending_command_;
+  bool replace_controls_ = true;
+  bool refresh_after_press_ = false;
+  BattleInput input_;
+  float submitted_at_ = 0.0f;
+  bool wait_notice_ = false;
+  bool pulse_energy_ = false;
 
   // 以下节点由场景节点树持有。
   cocos2d::Node* stage_layer_ = nullptr;

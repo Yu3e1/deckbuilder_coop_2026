@@ -10,6 +10,16 @@
 
 namespace deckbuilder {
 
+// 同名牌共享 Card 定义。手牌保留各自的来源，打出时随牌结算，进入弃牌堆后不再保留。
+struct HandCard {
+  const Card* card;
+  PlayerIndex passed_by = kNoTarget;
+
+  bool operator==(const HandCard& other) const {
+    return card == other.card && passed_by == other.passed_by;
+  }
+};
+
 // 一次抽牌的结果，Battle 用它写日志。
 struct DrawResult {
   int drawn = 0;       // 实际进入手牌的张数
@@ -39,14 +49,15 @@ class Deck {
   const Card* TakeFromHand(std::size_t hand_index);
   void AddToDiscard(const Card* card);
   // 把一张牌直接放进手牌（队友递过来的牌）。手牌已满时不放，返回 false。
-  bool AddToHand(const Card* card);
+  bool AddToHand(const Card* card, PlayerIndex sender = kNoTarget);
   // 把一张牌移出这场战斗（「消耗」）。只增加计数，之后不会再抽到。
   void AddToExhaust(const Card* card);
 
   // 回合结束：手牌全部进弃牌堆。返回弃掉的张数。
   int DiscardHand();
 
-  const std::vector<const Card*>& hand() const { return hand_; }
+  bool IsHandFull() const { return hand_.size() >= kMaxHandSize; }
+  const std::vector<HandCard>& hand() const { return hand_; }
   std::size_t draw_pile_size() const { return draw_pile_.size(); }
   std::size_t discard_pile_size() const { return discard_pile_.size(); }
   std::size_t exhaust_pile_size() const { return exhaust_pile_.size(); }
@@ -60,7 +71,7 @@ class Deck {
  private:
   std::vector<const Card*> all_cards_;
   std::vector<const Card*> draw_pile_;  // 末尾是牌堆顶
-  std::vector<const Card*> hand_;
+  std::vector<HandCard> hand_;
   std::vector<const Card*> discard_pile_;
   std::vector<const Card*> exhaust_pile_;
 };

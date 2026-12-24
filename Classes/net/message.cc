@@ -79,6 +79,7 @@ void WriteCard(ByteWriter& writer, const CardSnapshot& card) {
   writer.WriteBool(card.upgraded);
   writer.WriteBool(card.playable);
   WriteEnum(writer, card.stroke);
+  writer.WriteI32(card.passed_by);
 }
 
 CardSnapshot ReadCard(ByteReader& reader) {
@@ -93,6 +94,7 @@ CardSnapshot ReadCard(ByteReader& reader) {
   card.upgraded = reader.ReadBool();
   card.playable = reader.ReadBool();
   card.stroke = ReadEnum(reader, Stroke::kDian);
+  card.passed_by = reader.ReadI32();
   return card;
 }
 
@@ -141,6 +143,9 @@ void WritePlayer(ByteWriter& writer, const PlayerSnapshot& player) {
   writer.WriteBool(player.ended_turn);
   writer.WriteI32(player.cards_played);
   writer.WriteBool(player.passed_card);
+  writer.WriteBool(player.assist_used);
+  writer.WriteString(player.pass_skill);
+  writer.WriteString(player.pass_effect);
   writer.WriteCount(player.hand.size());
   for (const CardSnapshot& card : player.hand) {
     WriteCard(writer, card);
@@ -180,6 +185,9 @@ PlayerSnapshot ReadPlayer(ByteReader& reader) {
   player.ended_turn = reader.ReadBool();
   player.cards_played = reader.ReadI32();
   player.passed_card = reader.ReadBool();
+  player.assist_used = reader.ReadBool();
+  player.pass_skill = reader.ReadString();
+  player.pass_effect = reader.ReadString();
   const std::size_t hand_size = reader.ReadCount(kMaxListSize);
   for (std::size_t i = 0; i < hand_size; ++i) {
     player.hand.push_back(ReadCard(reader));
@@ -246,6 +254,7 @@ void WriteEnemy(ByteWriter& writer, const EnemySnapshot& enemy) {
   writer.WriteI32(enemy.fracture);
   writer.WriteBool(enemy.alive);
   WriteIntent(writer, enemy.intent);
+  WriteEnum(writer, enemy.boss_state);
 }
 
 EnemySnapshot ReadEnemy(ByteReader& reader) {
@@ -261,6 +270,7 @@ EnemySnapshot ReadEnemy(ByteReader& reader) {
   enemy.fracture = reader.ReadI32();
   enemy.alive = reader.ReadBool();
   enemy.intent = ReadIntent(reader);
+  enemy.boss_state = ReadEnum(reader, BossState::kSealBroken);
   return enemy;
 }
 
@@ -329,7 +339,16 @@ BattleSnapshot ReadSnapshot(ByteReader& reader) {
   snapshot.last_event_sequence = reader.ReadI32();
   const std::size_t player_count = reader.ReadCount(kMaxPlayers);
   for (std::size_t i = 0; i < player_count; ++i) {
-    snapshot.players.push_back(ReadPlayer(reader));
+    PlayerSnapshot player = ReadPlayer(reader);
+    for (const CardSnapshot& card : player.hand) {
+      if (card.passed_by != kNoTarget &&
+          (card.passed_by < 0 ||
+           static_cast<std::size_t>(card.passed_by) >= player_count ||
+           static_cast<std::size_t>(card.passed_by) == i)) {
+        throw DecodeError("invalid pass sender");
+      }
+    }
+    snapshot.players.push_back(std::move(player));
   }
   const std::size_t enemy_count = reader.ReadCount(kMaxListSize);
   for (std::size_t i = 0; i < enemy_count; ++i) {
@@ -404,13 +423,17 @@ int LobbyState::ConnectedCount() const {
   return count;
 }
 
-bool LobbyState::EveryoneReady() const {
+int LobbyState::ReadyCount() const {
+  int count = 0;
   for (const LobbySlot& slot : slots) {
-    if (slot.connected && (slot.character_id.empty() || !slot.ready)) {
-      return false;
-    }
+    if (slot.connected && !slot.character_id.empty() && slot.ready) ++count;
   }
-  return ConnectedCount() >= kMinOnlinePlayers;
+  return count;
+}
+
+bool LobbyState::EveryoneReady() const {
+  const int players = ConnectedCount();
+  return players >= kMinOnlinePlayers && ReadyCount() == players;
 }
 
 bool IsValidRoomCode(const std::string& code) {

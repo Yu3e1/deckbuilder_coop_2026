@@ -24,8 +24,10 @@ CardSnapshot DescribeCard(const Card& card) {
 }
 
 void DescribeDeck(const Deck& deck, PlayerSnapshot& data) {
-  for (const Card* card : deck.hand()) {
-    data.hand.push_back(DescribeCard(*card));
+  for (const HandCard& slot : deck.hand()) {
+    CardSnapshot card = DescribeCard(*slot.card);
+    card.passed_by = slot.passed_by;
+    data.hand.push_back(std::move(card));
   }
   data.draw_pile_size = static_cast<int>(deck.draw_pile_size());
   data.discard_pile_size = static_cast<int>(deck.discard_pile_size());
@@ -45,8 +47,7 @@ void DescribeDeck(const Deck& deck, PlayerSnapshot& data) {
 
 }  // namespace
 
-PlayerSnapshot Battle::DescribePlayer(std::size_t index) const {
-  const PlayerCharacter& player = *players_[index];
+PlayerSnapshot Battle::DescribePlayer(const PlayerCharacter& player) const {
   PlayerSnapshot data;
   data.character_id = player.id();
   data.name = player.name();
@@ -59,9 +60,15 @@ PlayerSnapshot Battle::DescribePlayer(std::size_t index) const {
   data.fracture = player.GetStatus(StatusType::kFracture);
   data.energy = player.energy();
   data.alive = player.IsAlive();
-  data.ended_turn = ended_turn_[index];
+  data.ended_turn = player.ended_turn();
   data.cards_played = player.cards_played_this_turn();
-  data.passed_card = passed_card_[index];
+  data.passed_card = player.passed_card();
+  if (players_.size() > 1) {
+    const PassSkill skill = player.GetPassSkill();
+    data.pass_skill = skill.name;
+    data.pass_effect = skill.description;
+    data.assist_used = player.assist_used();
+  }
   DescribeDeck(player.deck(), data);
   for (const Card* item : player.items()) {
     ItemSnapshot item_data;
@@ -94,6 +101,7 @@ EnemySnapshot Battle::DescribeEnemy(const Enemy& enemy) const {
   data.fracture = enemy.GetStatus(StatusType::kFracture);
   data.alive = enemy.IsAlive();
   data.intent = enemy.intent();
+  data.boss_state = enemy.boss_state();
   data.intent.damage = PreviewIntentDamage(enemy);
   return data;
 }
@@ -104,8 +112,8 @@ BattleSnapshot Battle::Snapshot() const {
   snapshot.turn_number = turn_number_;
   snapshot.last_event_sequence = log_.last_sequence();
 
-  for (std::size_t i = 0; i < players_.size(); ++i) {
-    snapshot.players.push_back(DescribePlayer(i));
+  for (const auto& player : players_) {
+    snapshot.players.push_back(DescribePlayer(*player));
   }
   for (const auto& enemy : enemies_) {
     snapshot.enemies.push_back(DescribeEnemy(*enemy));

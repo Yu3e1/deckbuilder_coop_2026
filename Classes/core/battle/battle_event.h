@@ -41,6 +41,7 @@ enum class EventType {
   // 字帖换了一个字，detail 是新的字（没有能写的字时为空）；
   // value 为 1 表示是因为搁笔太久换的。
   kGlyphChanged,
+  kAssist,  // source 递给 target 的牌触发援助，detail 为技能名，value 为接牌者座位。
   kCardPassed,  // 递牌：source 把一张牌交给 target，detail 是牌名
   // 用掉一颗墨丸：source 是使用者，detail 是墨丸名；指定了敌人时 target
   // 是那个敌人。

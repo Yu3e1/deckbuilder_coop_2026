@@ -52,6 +52,12 @@ class PlayerCharacter;
 void DrawCharacterChoice(cocos2d::ui::Layout* panel,
                          const PlayerCharacter& character);
 
+// 只动按钮里的光和字，不改点击范围。由控件自己处理松开与移出取消。
+void AddPressFeedback(cocos2d::ui::Layout* panel, cocos2d::Node* text = nullptr);
+
+// 动态层中正在按住的按钮，松开前尽量保留原控件。
+cocos2d::ui::Widget* PressedControl(cocos2d::Node* layer);
+
 // 创建一个可以点击的按钮，文字居中，带一圈内框。
 cocos2d::ui::Layout* MakeButton(const std::string& text,
                                 const cocos2d::Size& size,

@@ -3,6 +3,13 @@
 #include <utility>
 
 namespace deckbuilder {
+namespace {
+int active_sessions = 0;
+}  // namespace
+
+OnlineSession::OnlineSession() { ++active_sessions; }
+
+bool OnlineSession::HasActiveSession() { return active_sessions > 0; }
 
 std::shared_ptr<OnlineSession> OnlineSession::CreateHost(
     std::unique_ptr<ChannelListener> listener,
@@ -28,6 +35,7 @@ std::shared_ptr<OnlineSession> OnlineSession::CreateGuest(
 }
 
 OnlineSession::~OnlineSession() {
+  --active_sessions;
   // 成员按声明的逆序析构，底层会话比本对象的其余成员先销毁之前，
   // 先取消订阅，避免析构过程中还有通知回调进来。
   if (host_ != nullptr) {

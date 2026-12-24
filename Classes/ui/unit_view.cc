@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/common/types.h"
+#include "ui/boss_ink.h"
 #include "ui/theme.h"
 #include "ui/ui_helpers.h"
 #include "ui/unit_art.h"
@@ -228,7 +229,8 @@ cocos2d::Node* MakeStatusRow(const UnitFace& face, float height, float room) {
 
 // 两份内容是不是完全一样（一样就不用重画）。
 bool SameFace(const UnitFace& a, const UnitFace& b) {
-  return a.name == b.name && a.alive == b.alive && a.hp == b.hp &&
+  return a.boss == b.boss && a.name == b.name && a.alive == b.alive &&
+         a.hp == b.hp &&
          a.max_hp == b.max_hp && a.block == b.block && a.poison == b.poison &&
          a.strength == b.strength && a.daze == b.daze &&
          a.fracture == b.fracture && a.caption == b.caption &&
@@ -475,7 +477,9 @@ void UnitView::SetFace(const UnitFace& face, float delay) {
 
 void UnitView::ApplyFace() {
   const bool was_alive = face_.alive;
+  const auto effect = pending_face_.boss.ChangeFrom(face_.boss);
   face_ = pending_face_;
+  if (!fallen_) BossInk::Play(this, radius_, body_y_, effect);
   if (!face_.alive && !fallen_) {
     // 没有看到「倒下」的事件（例如中途接上的联机战斗）：直接换成倒下的样子。
     fallen_ = true;
@@ -558,6 +562,7 @@ void UnitView::BuildInfo() {
   if (!caption.empty()) {
     auto* caption_label = MakeLabel(caption, 13.0f, kDimText);
     caption_label->setAnchorPoint(cocos2d::Vec2::ANCHOR_MIDDLE_TOP);
+    FitLabelWidth(caption_label, width + 4.0f);
     caption_label->setPosition(0.0f, y);
     info_->addChild(caption_label);
   }
@@ -568,6 +573,11 @@ void UnitView::BuildIntent() {
   intent_->stopAllActions();
   intent_->setPosition(0.0f, top_ + (has_art_ ? 4.0f : 14.0f));
   if (!face_.alive || !face_.has_intent) {
+    return;
+  }
+  const auto& boss = face_.boss;
+  if (boss.sign != BossHint::Sign::kNone) {
+    BossInk::Badge(intent_, boss, face_.column_width + 28);
     return;
   }
   const Intent& intent = face_.intent;
@@ -627,7 +637,11 @@ void UnitView::BuildIntent() {
   if (!face_.intent_target.empty() && intent.damage > 0) {
     title += " " + face_.intent_target;
   }
-  auto* move = MakeLabel(title, 13.0f, kIntentText);
+  if (!boss.note.empty()) title += " · " + boss.note;
+  if (boss.danger) title = "危 · " + title;
+  const auto color = boss.danger ? cocos2d::Color3B(255, 162, 122) : kIntentText;
+  auto* move = MakeLabel(title, boss.boss ? 15.0f : 13.0f, color);
+  if (boss.boss) move->enableOutline(cocos2d::Color4B(30, 22, 14, 215), 1);
   move->setAnchorPoint(cocos2d::Vec2::ANCHOR_MIDDLE_BOTTOM);
   move->setPosition(0.0f, kIconSide + 2.0f);
   FitLabelWidth(move, room + 30.0f);
@@ -662,18 +676,21 @@ void UnitView::UpdateRing() {
   if (!show) {
     return;
   }
-  // 一圈小圆点排成压扁的圆。鼠标指着时点更大、更亮。
+  // 朱砂标敌，青绿标友。鼠标移入时加深颜色，保留角色脚下的留白。
   ring_->clear();
-  constexpr int kDots = 26;
-  const cocos2d::Color4F color =
-      aimed_ ? cocos2d::Color4F(1.0f, 0.42f, 0.30f, 1.0f)
-             : ToColor4F(theme::kGold, 0.85f);
+  constexpr int kDots = 22;
+  cocos2d::Color4F color = is_enemy_ ? cocos2d::Color4F(0.92f, 0.45f, 0.34f, 0.62f)
+                                     : cocos2d::Color4F(0.48f, 0.78f, 0.61f, 0.62f);
+  if (aimed_) {
+    color = is_enemy_ ? cocos2d::Color4F(1.0f, 0.42f, 0.30f, 1.0f)
+                      : theme::kAllyAim;
+  }
   for (int i = 0; i < kDots; ++i) {
     const float angle = static_cast<float>(i) * (2.0f * kPi / kDots);
     ring_->drawSolidCircle(
         cocos2d::Vec2(std::cos(angle) * radius_ * 1.22f,
                       2.0f + std::sin(angle) * radius_ * 0.27f),
-        aimed_ ? 3.6f : 2.6f, 0.0f, 10, color);
+        aimed_ ? 3.2f : 2.1f, 0.0f, 10, color);
   }
 }
 
@@ -686,6 +703,7 @@ void UnitView::PlayInk(Ink kind, float delay, bool heavy) {
   const float r = radius_;
   const bool hit = kind == Ink::Hit;
   const bool heal = kind == Ink::Heal;
+  const bool assist = kind == Ink::Assist;
   const float duration = hit ? 0.28f : 0.42f;
   // 沿笔路逐段落墨，收笔处渐细。用几何笔触，避免整张立绘闪白。
   auto stroke = ActionFloat::create(duration, 0, 1, [=](float t) {
@@ -697,6 +715,13 @@ void UnitView::PlayInk(Ink kind, float delay, bool heavy) {
         const float span = heavy ? 1.18f : 0.95f;
         return Vec2(side * span * (1 - 2*u), 1.1f*u*u + 0.2f*u - 0.7f) * r;
       }
+      if (assist) {
+        // 队友援助只在脚下散开一圈淡金，不盖住立绘和意图。
+        const float a = kPi * (0.12f + 1.80f * u);
+        const float spread = 0.52f + 0.70f * t;
+        return Vec2(std::cos(a) * spread,
+                    0.20f * std::sin(a) * spread - 0.89f) * r;
+      }
       if (heal) {
         const float a = kPi * (0.18f + 1.64f*u);
         return Vec2(std::cos(a), 0.21f*std::sin(a) - 0.94f + 0.62f*t) * r;
@@ -705,6 +730,7 @@ void UnitView::PlayInk(Ink kind, float delay, bool heavy) {
       return Vec2(side * (0.26f + 0.88f*std::cos(a)), 1.14f*std::sin(a)) * r;
     };
     const Color4F pigment = hit ? Color4F(0.87f, 0.25f, 0.14f, fade)
+        : assist ? Color4F(0.97f, 0.80f, 0.42f, 0.86f * fade)
         : heal ? Color4F(0.64f, 0.86f, 0.61f, fade)
                : Color4F(0.42f, 0.83f, 0.75f, fade);
     // 连续三角带避免半透明的笔段在接缝处重复叠色。
@@ -747,6 +773,13 @@ void UnitView::PlayHit(float delay, bool heavy) {
           0.13f, cocos2d::Vec2(-step, 0.0f)), 2.0f), nullptr));
 }
 
+void UnitView::PlayEnemyAction(float delay) {
+  // 已经破招的首领不会再向玩家扑一下。
+  if (face_.boss.broken) return;
+  if (face_.boss.danger) BossInk::Warning(this, radius_, delay);
+  PlayLunge(delay);
+}
+
 void UnitView::PlayLunge(float delay) {
   const float reach = is_enemy_ ? -36.0f : 36.0f;
   figure_->runAction(cocos2d::Sequence::create(
@@ -784,6 +817,7 @@ void UnitView::PlayDeath(float delay) {
         cocos2d::CallFunc::create([this] { BuildFigure(true); }), nullptr));
     return;
   }
+  if (face_.boss.boss) BossInk::Dissolve(this, radius_, delay);
   figure_->runAction(cocos2d::Sequence::create(
       cocos2d::DelayTime::create(delay), cocos2d::CallFunc::create([this] {
         info_->setVisible(false);

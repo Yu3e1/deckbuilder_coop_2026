@@ -1,6 +1,7 @@
 #include "core/character/characters.h"
 
 #include "core/battle/battle_context.h"
+#include "core/enemy/enemy.h"
 
 namespace deckbuilder {
 
@@ -127,6 +128,56 @@ void LanternKeeper::OnCardPlayed(BattleContext& ctx) {
   if (IsLanternTurn(ctx.turn_number()) && cards_played_this_turn() == kLightAt) {
     ctx.GainEnergy(*this, 1);
   }
+}
+
+PassSkill Inkguard::GetPassSkill() const {
+  return {"护墨", "获得 3 点护盾"};
+}
+
+bool Inkguard::Assist(BattleContext& ctx, PlayerCharacter& receiver,
+                      TargetType, Enemy*) const {
+  ctx.GainBlock(receiver, 3);
+  return true;
+}
+
+PassSkill Blightscribe::GetPassSkill() const {
+  return {"引毒", "对本牌命中后仍存活的敌人施加 1 层中毒"};
+}
+
+bool Blightscribe::Assist(BattleContext& ctx, PlayerCharacter& receiver,
+                          TargetType type, Enemy* target) const {
+  if (type == TargetType::kAllEnemies) {
+    const auto enemies = ctx.AliveEnemies();
+    for (Enemy* enemy : enemies) ctx.ApplyPoison(receiver, *enemy, 1);
+    return !enemies.empty();
+  }
+  if (target == nullptr || !target->IsAlive()) return false;
+  ctx.ApplyPoison(receiver, *target, 1);
+  return true;
+}
+
+PassSkill SealCarver::GetPassSkill() const {
+  return {"合书", "按字帖额外补写一笔"};
+}
+
+bool SealCarver::Assist(BattleContext& ctx, PlayerCharacter& receiver,
+                        TargetType, Enemy*) const {
+  return ctx.WriteNextStroke(receiver);
+}
+
+PassSkill LanternKeeper::GetPassSkill() const {
+  return {"传灯", "额外抽 1 张牌"};
+}
+
+bool LanternKeeper::Assist(BattleContext& ctx, PlayerCharacter& receiver,
+                           TargetType, Enemy*) const {
+  const Deck& deck = receiver.deck();
+  if (deck.IsHandFull() ||
+      (deck.draw_pile_size() == 0 && deck.discard_pile_size() == 0)) {
+    return false;
+  }
+  ctx.DrawCards(receiver, 1);
+  return true;
 }
 
 }  // namespace deckbuilder

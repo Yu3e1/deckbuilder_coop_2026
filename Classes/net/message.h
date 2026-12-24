@@ -42,7 +42,9 @@ namespace deckbuilder {
 // 版本 12：新增执灯人、衔月鲤和本回合出牌数。
 // 版本 13：双方都需要认识角色专属卡牌和遗物的 id。
 // 版本 14：支持在战后预览流派，主机同步本人的奖励候选。
-constexpr int kProtocolVersion = 14;
+// 版本 15：同步每张递牌的来源、角色援助和接牌者本回合的使用状态。
+// 版本 16：同步已锁定的首领阶段和本回合封简的破印状态。
+constexpr int kProtocolVersion = 16;
 // 一场联机战斗至少要几个人。
 constexpr int kMinOnlinePlayers = 2;
 // 房间号是这么多位数字。
@@ -97,6 +99,7 @@ struct LobbyState {
 
   // 房间里现在有几个人。
   int ConnectedCount() const;
+  int ReadyCount() const;  // 只计已经选角并准备的在场玩家。
   // 可以开战了：至少 kMinOnlinePlayers 个人，并且在场的每个人都选了角色、
   // 点了准备。
   bool EveryoneReady() const;

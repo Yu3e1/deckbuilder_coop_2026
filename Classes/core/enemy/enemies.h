@@ -104,6 +104,9 @@ class BlankStele : public Enemy {
   static constexpr int kMaxHp = 120;
 
   BlankStele();
+  BossState boss_state() const override {
+    return second_phase_ ? BossState::kSecondPhase : BossState::kNormal;
+  }
 
  protected:
   Intent ChooseIntent(const BattleContext& ctx) override;
@@ -198,6 +201,9 @@ class AbyssShade : public Enemy {
   static constexpr int kMaxHp = 220;
 
   AbyssShade();
+  BossState boss_state() const override {
+    return second_phase_ ? BossState::kSecondPhase : BossState::kNormal;
+  }
 
  protected:
   Intent ChooseIntent(const BattleContext& ctx) override;
@@ -232,6 +238,12 @@ class SlipMaster final : public Enemy {
   static constexpr int kMaxHp = 280;
 
   SlipMaster();
+  BossState boss_state() const override {
+    // 成字也可能发生在散简或断编回合，只有封简可以破印。
+    return intent().type == IntentType::kSpecial && deciphered_
+               ? BossState::kSealBroken
+               : BossState::kNormal;
+  }
   void OnTeamGlyph(BattleContext&, int) override { deciphered_ = true; }
 
  protected:

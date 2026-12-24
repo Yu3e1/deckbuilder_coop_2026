@@ -3,10 +3,12 @@
 #ifndef CLASSES_SCENES_LOBBY_SCENE_H_
 #define CLASSES_SCENES_LOBBY_SCENE_H_
 
+#include <array>
 #include <string>
 
 #include "cocos2d.h"
 #include "scenes/online_context.h"
+#include "ui/connection_notice.h"
 
 namespace deckbuilder {
 
@@ -30,7 +32,11 @@ class LobbyScene : public cocos2d::Scene {
   void Leave();
 
   OnlineContext context_;
+  ConnectionNotice connection_notice_;
   std::string drawn_signature_;
+  LobbyState drawn_lobby_;
+  int drawn_seat_ = -1;
+  std::array<std::string, kMaxPlayers> last_characters_;
   // 已经开始切换到别的场景，之后不再处理。
   bool leaving_ = false;
 

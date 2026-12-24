@@ -177,6 +177,9 @@ void ClientSession::Update() {
     HandleHostMessage(message);
   }
   if (!host_->is_open()) {
+    if (host_->reconnect_expired() && refusal_.empty()) {
+      refusal_ = "重连超时。请等队友返回房间后重新加入";
+    }
     state_ = SessionState::kDisconnected;
   }
 }

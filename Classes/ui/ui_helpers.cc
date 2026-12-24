@@ -311,6 +311,62 @@ void DrawCharacterChoice(cocos2d::ui::Layout* panel,
   panel->addChild(mechanic);
 }
 
+cocos2d::ui::Widget* PressedControl(cocos2d::Node* layer) {
+  for (auto* child : layer->getChildren()) {
+    auto* button = dynamic_cast<cocos2d::ui::Widget*>(child);
+    if (button && button->isTouchEnabled() && button->isHighlighted())
+      return button;
+  }
+  return nullptr;
+}
+
+void AddPressFeedback(cocos2d::ui::Layout* panel, cocos2d::Node* text) {
+  using namespace cocos2d;
+  using TouchType = ui::Widget::TouchEventType;
+  const Size size = panel->getContentSize();
+  if (size.width <= 4 || size.height <= 4) return;
+
+  // 半透明暖色和短金线。底板始终固定，靠边按下也不会因动画而失去命中。
+  auto* wash = LayerColor::create(Color4B(255, 222, 163, 0),
+                                  size.width - 4, size.height - 4);
+  wash->setPosition(2, 2);
+  panel->addChild(wash, 20);
+  auto* stroke = LayerColor::create(Color4B(246, 206, 124, 0),
+                                    0.74f * size.width, 2);
+  stroke->setIgnoreAnchorPointForPosition(false);
+  stroke->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+  stroke->setPosition(size.width * 0.5f, 4.0f);
+  panel->addChild(stroke, 21);
+  const float scale = text ? text->getScale() : 1.0f;
+  panel->addTouchEventListener(
+      [wash, stroke, text, scale, pressed = false](Ref* sender, TouchType type) mutable {
+        auto* widget = static_cast<ui::Widget*>(sender);
+        const bool down = type == TouchType::BEGAN ||
+                          (type == TouchType::MOVED && widget->isHighlighted());
+        if (down == pressed) return;
+        pressed = down;
+        wash->stopAllActions();
+        stroke->stopAllActions();
+        if (down) {
+          wash->setOpacity(48);
+          stroke->setOpacity(205);
+          stroke->setScaleX(0.18f);
+          stroke->runAction(EaseSineOut::create(ScaleTo::create(0.09f, 1, 1)));
+        } else {
+          const float time = type == TouchType::ENDED ? 0.15f : 0.06f;
+          wash->runAction(FadeOut::create(time));
+          stroke->runAction(FadeOut::create(time));
+        }
+        if (text) {
+          text->stopActionByTag(8201);
+          auto* settle = EaseSineOut::create(ScaleTo::create(
+              down ? 0.055f : 0.10f, down ? scale * 0.94f : scale));
+          settle->setTag(8201);
+          text->runAction(settle);
+        }
+      });
+}
+
 cocos2d::ui::Layout* MakeButton(const std::string& text,
                                 const cocos2d::Size& size,
                                 const cocos2d::Color3B& color,
@@ -331,6 +387,7 @@ cocos2d::ui::Layout* MakeButton(const std::string& text,
   label->setPosition(size.width / 2, size.height / 2);
   FitLabelWidth(label, size.width - 16.0f);
   button->addChild(label);
+  AddPressFeedback(button, label);
   button->setTouchEnabled(true);
   button->addClickEventListener(
       [on_click](cocos2d::Ref* /*sender*/) { on_click(); });

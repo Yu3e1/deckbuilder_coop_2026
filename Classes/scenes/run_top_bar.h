@@ -14,6 +14,7 @@
 #include "cocos2d.h"
 #include "scenes/adventure_flow.h"
 #include "scenes/online_context.h"
+#include "ui/connection_notice.h"
 #include "ui/hover_tips.h"
 
 namespace deckbuilder {
@@ -59,6 +60,7 @@ class RunTopBar : public cocos2d::Node {
 
   // 联机冒险时是这次联机（会话），否则里面的会话是空的。
   OnlineContext coop_;
+  ConnectionNotice connection_notice_;
   bool show_party_ = true;
   std::string party_signature_;
   bool lost_ = false;     // 已经显示了「连接断开」

@@ -21,6 +21,9 @@ class Inkguard : public PlayerCharacter {
   std::vector<std::string> StarterDeckIds() const override;
   std::vector<std::string> RewardPoolIds() const override;
   std::string MechanicDescription() const override;
+  PassSkill GetPassSkill() const override;
+  bool Assist(BattleContext& ctx, PlayerCharacter& receiver, TargetType type,
+              Enemy* target) const override;
 
  protected:
   int BlockRetainedAtTurnStart() const override;
@@ -39,6 +42,9 @@ class Blightscribe : public PlayerCharacter {
   std::vector<std::string> StarterDeckIds() const override;
   std::vector<std::string> RewardPoolIds() const override;
   std::string MechanicDescription() const override;
+  PassSkill GetPassSkill() const override;
+  bool Assist(BattleContext& ctx, PlayerCharacter& receiver, TargetType type,
+              Enemy* target) const override;
   int BonusAttackDamage(const Combatant& target) const override;
 };
 
@@ -54,6 +60,9 @@ class SealCarver final : public PlayerCharacter {
   std::vector<std::string> StarterDeckIds() const override;
   std::vector<std::string> RewardPoolIds() const override;
   std::string MechanicDescription() const override;
+  PassSkill GetPassSkill() const override;
+  bool Assist(BattleContext& ctx, PlayerCharacter& receiver, TargetType type,
+              Enemy* target) const override;
   void OnTeamGlyph(BattleContext& ctx, int count) override;
 };
 
@@ -71,6 +80,9 @@ class LanternKeeper final : public PlayerCharacter {
   std::vector<std::string> StarterDeckIds() const override;
   std::vector<std::string> RewardPoolIds() const override;
   std::string MechanicDescription() const override;
+  PassSkill GetPassSkill() const override;
+  bool Assist(BattleContext& ctx, PlayerCharacter& receiver, TargetType type,
+              Enemy* target) const override;
   void OnCardPlayed(BattleContext& ctx) override;
 };
 

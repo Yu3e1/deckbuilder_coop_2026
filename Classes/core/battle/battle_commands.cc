@@ -37,16 +37,17 @@ RejectReason Battle::Validate(const Command& command) const {
   }
   const std::size_t player_index = static_cast<std::size_t>(command.player);
   const PlayerCharacter& player = *players_[player_index];
-  if (!player.IsAlive() || ended_turn_[player_index]) {
+  if (!player.CanAct()) {
     return RejectReason::kNotYourTurn;
   }
   if (command.type == CommandType::kEndTurn) {
     return RejectReason::kNone;
   }
   const bool using_item = command.type == CommandType::kUseItem;
-  const auto& cards = using_item ? player.items() : player.deck().hand();
+  const auto count = using_item ? player.items().size()
+                                : player.deck().hand().size();
   if (command.hand_index < 0 ||
-      static_cast<std::size_t>(command.hand_index) >= cards.size()) {
+      static_cast<std::size_t>(command.hand_index) >= count) {
     return using_item ? RejectReason::kNoSuchItem
                       : RejectReason::kCardNotInHand;
   }
@@ -54,7 +55,9 @@ RejectReason Battle::Validate(const Command& command) const {
     return ValidatePass(player_index, command.target_index);
   }
 
-  const Card& card = *cards[static_cast<std::size_t>(command.hand_index)];
+  const auto index = static_cast<std::size_t>(command.hand_index);
+  const Card& card = using_item ? *player.items()[index]
+                                : *player.deck().hand()[index].card;
   if (!using_item) {
     const RejectReason reason = player.CheckPlay(card);
     if (reason != RejectReason::kNone) {
@@ -75,17 +78,8 @@ RejectReason Battle::ValidatePass(std::size_t player_index,
   if (teammate < 0) {
     return RejectReason::kNoTeammate;
   }
-  const std::size_t teammate_index = static_cast<std::size_t>(teammate);
-  if (passed_card_[player_index]) {
-    return RejectReason::kAlreadyPassed;
-  }
-  if (ended_turn_[teammate_index]) {
-    return RejectReason::kTeammateTurnEnded;
-  }
-  if (players_[teammate_index]->deck().hand().size() >= Deck::kMaxHandSize) {
-    return RejectReason::kTeammateHandFull;
-  }
-  return RejectReason::kNone;
+  const auto& receiver = *players_[static_cast<std::size_t>(teammate)];
+  return players_[player_index]->CheckPassTo(receiver);
 }
 
 RejectReason Battle::ValidateTarget(TargetType type, std::size_t player_index,
@@ -152,11 +146,9 @@ Battle::ActionTarget Battle::SelectTarget(const Command& command,
     case TargetType::kAlly: {
       const int teammate = ResolveTeammate(index, command.target_index);
       // 没有存活队友时，辅助效果落在自己身上。
-      ally_chooser_ = &player;
-      chosen_ally_ = teammate < 0
-                         ? &player
-                         : players_[static_cast<std::size_t>(teammate)].get();
-      target.unit = chosen_ally_;
+      target.unit = teammate < 0
+                        ? &player
+                        : players_[static_cast<std::size_t>(teammate)].get();
       break;
     }
     case TargetType::kNone:
@@ -169,20 +161,16 @@ Battle::ActionTarget Battle::SelectTarget(const Command& command,
   return target;
 }
 
-void Battle::ClearAllySelection() {
-  ally_chooser_ = nullptr;
-  chosen_ally_ = nullptr;
-}
-
 void Battle::PlayCard(const Command& command) {
   PlayerCharacter& player = *players_[static_cast<std::size_t>(command.player)];
   const std::size_t hand_index = static_cast<std::size_t>(command.hand_index);
-  const Card* card = player.TakeCardForPlay(hand_index);
+  const HandCard played = player.TakeCardForPlay(hand_index);
+  const Card* card = played.card;
   const ActionTarget target = SelectTarget(command, card->target_type());
   log_.Add(EventType::kCardPlayed, player.name(), target.name, card->cost(),
            card->name());
 
-  // 先结算卡牌自身效果，再按获得顺序触发「出牌」类遗物。
+  // 卡牌执行完才进弃牌堆或消耗堆，避免抽牌效果抽回这张牌。
   card->Play(*this, player, target.unit);
   if (card->traits().exhaust) {
     player.deck().AddToExhaust(card);
@@ -191,7 +179,7 @@ void Battle::PlayCard(const Command& command) {
     player.deck().AddToDiscard(card);
   }
   // 成字：牌的效果结算完之后、遗物触发之前，按这张牌的笔画写一笔。
-  WriteStroke(player, card->stroke(), false);
+  WriteStroke(player, card->stroke());
   // 先触发角色能力，再处理遗物。付出生命而倒下的玩家不触发这两项。
   if (player.IsAlive()) {
     player.OnCardPlayed(*this);
@@ -199,7 +187,13 @@ void Battle::PlayCard(const Command& command) {
       relic->OnCardPlayed(*this, player, *card, target.enemy);
     }
   }
-  ClearAllySelection();
+  if (played.passed_by != kNoTarget) {
+    const auto& giver = *players_[static_cast<std::size_t>(played.passed_by)];
+    if (player.ReceiveAssist(*this, giver, *card, target.enemy)) {
+      log_.Add(EventType::kAssist, giver.name(), player.name(),
+               command.player, giver.GetPassSkill().name);
+    }
+  }
   if (CheckBattleEnd()) {
     return;
   }
@@ -218,7 +212,6 @@ void Battle::UseItem(const Command& command) {
   log_.Add(EventType::kItemUsed, player.name(), target.name, 0, item->name());
   // 墨丸不是牌：只结算它自己的效果，出牌数、笔画和「出牌」类遗物都不动。
   item->Play(*this, player, target.unit);
-  ClearAllySelection();
   CheckBattleEnd();
 }
 
@@ -228,11 +221,8 @@ void Battle::PassCard(const Command& command) {
   // Validate 已经确认这名队友存在、还活着。
   PlayerCharacter& teammate = *players_[static_cast<std::size_t>(
       ResolveTeammate(index, command.target_index))];
-  const Card* card =
-      player.deck().TakeFromHand(static_cast<std::size_t>(command.hand_index));
-  // Validate 已经确认队友的手牌没满，这里一定放得进去。
-  teammate.deck().AddToHand(card);
-  passed_card_[index] = true;
+  const Card* card = player.PassCardTo(
+      static_cast<std::size_t>(command.hand_index), teammate, command.player);
   log_.Add(EventType::kCardPassed, player.name(), teammate.name(), 0,
            card->name());
 }

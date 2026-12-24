@@ -10,6 +10,8 @@
 #include "cocos2d.h"
 #include "core/enemy/enemy.h"
 #include "ui/CocosGUI.h"
+#include "ui/boss_hint.h"
+#include "ui/role_ink.h"
 
 namespace deckbuilder {
 
@@ -32,6 +34,7 @@ struct UnitFace {
   // 敌人头顶的意图。has_intent 为 false 时不画。
   bool has_intent = false;
   Intent intent;
+  BossHint boss;
   // 多人战斗时写在意图下面的攻击对象，例如「→ 砚卫」。单人时为空。
   std::string intent_target;
   // 脚下这一列（血条、名字、状态）可以用的宽度。
@@ -52,7 +55,7 @@ class UnitView : public cocos2d::Node {
   // 血条才跟着变。内容和上一次相同时什么也不做。
   void SetFace(const UnitFace& face, float delay);
 
-  // 脚下的一圈金色光环：这个敌人现在可以被选为目标。
+  // 可选目标脚下显示金圈。指向队友时变绿，指向敌人时变红。
   void SetTargetable(bool on);
   // 光环变亮：鼠标正指着它。
   void SetAimed(bool on);
@@ -62,12 +65,14 @@ class UnitView : public cocos2d::Node {
   }
 
   // 以下动作都在 delay 秒之后开始。
-  enum class Ink { Hit, Guard, Heal };
+  enum class Ink { Hit, Guard, Heal, Assist };
   void PlayInk(Ink kind, float delay, bool heavy = false);
+  void PlayRoleInk(RoleInk::Mark mark, float delay);
   // 受击后短暂后退，重击距离稍长。
   void PlayHit(float delay, bool heavy);
   // 出手：朝对面冲一小步再回来。
   void PlayLunge(float delay);
+  void PlayEnemyAction(float delay);
   // 上场：从地上的一摊墨里升起来（被召唤出来的敌人）。
   void PlayAppear(float delay);
   // 倒下：塌成一摊墨。敌人随后整个消失，玩家留下灰色的形象。

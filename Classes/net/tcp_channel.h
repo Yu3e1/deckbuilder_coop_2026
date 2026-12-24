@@ -45,7 +45,7 @@ class TcpChannel : public MessageChannel {
 class TcpListener : public ChannelListener {
  public:
   // 失败（例如端口被占用）时抛出 NetworkError。
-  explicit TcpListener(std::uint16_t port);
+  explicit TcpListener(std::uint16_t port, const std::string& bind_ip = "");
 
   std::unique_ptr<MessageChannel> Accept() override;
   std::uint16_t port() const { return socket_.local_port(); }

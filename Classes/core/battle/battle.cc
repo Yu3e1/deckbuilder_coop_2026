@@ -25,8 +25,6 @@ Battle::Battle(std::vector<std::unique_ptr<PlayerCharacter>> players,
                std::vector<std::unique_ptr<Enemy>> enemies, std::uint32_t seed)
     : players_(std::move(players)),
       enemies_(std::move(enemies)),
-      ended_turn_(players_.size(), false),
-      passed_card_(players_.size(), false),
       rng_(seed),
       copybook_seed_(seed ^ kCopybookSeedMask) {
   if (players_.empty() || players_.size() > kMaxPlayers) {
@@ -192,27 +190,28 @@ void Battle::LogCurrentGlyph(bool skipped) {
            glyph == nullptr ? "" : glyph->name());
 }
 
-void Battle::WriteStroke(PlayerCharacter& writer, Stroke stroke,
-                         bool any_stroke) {
+bool Battle::WriteStroke(PlayerCharacter& writer, Stroke stroke) {
   // 最后一个敌人已经倒下时战斗实际上结束了，不再写字。
   if (copybook_ == nullptr || copybook_->current() == nullptr ||
       !writer.IsAlive() || AliveEnemyCount() == 0) {
-    return;
+    return false;
   }
   const Glyph& glyph = *copybook_->current();
-  const Stroke written = copybook_->NextStroke();
-  const Copybook::WriteResult result =
-      any_stroke ? copybook_->WriteNext() : copybook_->Write(stroke);
+  const Copybook::WriteResult result = copybook_->Write(stroke);
   if (result == Copybook::WriteResult::kNoMatch) {
-    return;  // 笔画不对：不罚，也不清进度。
+    return false;  // 笔画不对：不罚，也不清进度。
   }
   log_.Add(EventType::kGlyphStroke, writer.name(), "", copybook_->progress(),
-           std::string(ToName(written)) + "，「" + glyph.name() + "」" +
+           std::string(ToName(stroke)) + "，「" + glyph.name() + "」" +
                std::to_string(copybook_->progress()) + "/" +
                std::to_string(glyph.strokes().size()));
-  if (result != Copybook::WriteResult::kCompleted) {
-    return;
+  if (result == Copybook::WriteResult::kCompleted) {
+    CompleteGlyph(writer, glyph);
   }
+  return true;
+}
+
+void Battle::CompleteGlyph(PlayerCharacter& writer, const Glyph& glyph) {
   log_.Add(EventType::kGlyphCompleted, writer.name(), "",
            copybook_->completed_count(), glyph.name());
   // 先翻页再结算：字帖始终指着「接下来要写的字」。
@@ -242,8 +241,8 @@ void Battle::WriteStroke(PlayerCharacter& writer, Stroke stroke,
   LogCurrentGlyph(false);
 }
 
-void Battle::WriteNextStroke(PlayerCharacter& writer) {
-  WriteStroke(writer, Stroke::kNone, true);
+bool Battle::WriteNextStroke(PlayerCharacter& writer) {
+  return copybook_ != nullptr && WriteStroke(writer, copybook_->NextStroke());
 }
 
 void Battle::EndTurn(PlayerIndex player_index) {
@@ -254,15 +253,15 @@ void Battle::EndTurn(PlayerIndex player_index) {
     relic->OnTurnEnd(*this, player);
   }
   // 留在手里的废牌（「墨渍」）让持有者失去生命。
-  for (const Card* card : player.deck().hand()) {
+  for (const HandCard& slot : player.deck().hand()) {
+    const Card* card = slot.card;
     if (card->traits().end_turn_hp_loss > 0) {
       LoseHp(player, card->traits().end_turn_hp_loss);
     }
   }
   // 晕墨在自己的回合结束时减 1 层。
   RemoveStatus(player, StatusType::kDaze, 1);
-  const int discarded = player.deck().DiscardHand();
-  ended_turn_[index] = true;
+  const int discarded = player.EndTurn();
   log_.Add(EventType::kTurnEnd, player.name(), "", discarded, "");
   if (CheckBattleEnd()) {
     return;
@@ -281,18 +280,15 @@ void Battle::BeginPlayerPhase() {
       copybook_->OnTurnStart(AvailableStrokes())) {
     LogCurrentGlyph(true);
   }
-  for (std::size_t i = 0; i < players_.size(); ++i) {
-    PlayerCharacter& player = *players_[i];
-    ended_turn_[i] = false;
-    passed_card_[i] = false;
-    if (!player.IsAlive()) {
-      continue;
+  for (const auto& member : players_) {
+    PlayerCharacter& player = *member;
+    if (player.IsAlive()) {
+      StartOfTurnUpkeep(player);
     }
-    StartOfTurnUpkeep(player);
+    player.BeginTurn();
     if (!player.IsAlive()) {
-      continue;  // 被中毒毒死。
+      continue;  // 包括刚因中毒倒下的角色。
     }
-    player.ResetTurnResources();
     // 上回合的牌留下的「下回合多 1 点能量」「下回合多抽牌」在这里兑现。
     // 这两种状态是内部记账用的，兑现时只写获得能量和抽牌的日志。
     GainEnergy(player,
@@ -406,8 +402,8 @@ bool Battle::CheckBattleEnd() {
 }
 
 bool Battle::AllPlayersEnded() const {
-  for (std::size_t i = 0; i < players_.size(); ++i) {
-    if (players_[i]->IsAlive() && !ended_turn_[i]) {
+  for (const auto& player : players_) {
+    if (player->CanAct()) {
       return false;
     }
   }
@@ -647,11 +643,14 @@ PlayerCharacter* Battle::PlayerAt(PlayerIndex index) {
   return player->IsAlive() ? player : nullptr;
 }
 
-PlayerCharacter& Battle::AllyOf(PlayerCharacter& player) {
-  // player 正在打一张指定了队友的牌：就是那一名（只要他还活着）。
-  if (ally_chooser_ == &player && chosen_ally_ != nullptr &&
-      chosen_ally_->IsAlive()) {
-    return *chosen_ally_;
+PlayerCharacter& Battle::AllyOf(PlayerCharacter& player, Combatant* selected) {
+  // 「对印」选中自己，共享护盾仍需另找队友。只接受其他存活玩家。
+  if (selected != nullptr && selected != &player) {
+    for (const auto& member : players_) {
+      if (member.get() == selected && member->IsAlive()) {
+        return *member;
+      }
+    }
   }
   for (std::size_t i = 0; i < players_.size(); ++i) {
     if (players_[i].get() == &player) {

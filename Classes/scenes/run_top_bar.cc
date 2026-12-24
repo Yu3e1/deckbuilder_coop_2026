@@ -116,6 +116,7 @@ void RunTopBar::UpdateCoop() {
   }
   OnlineSession& session = *coop_.session;
   session.Update();
+  connection_notice_.Update(this, session, 672, 699);
   if (session.state() == SessionState::kDisconnected) {
     if (!lost_) {
       lost_ = true;

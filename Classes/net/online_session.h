@@ -41,12 +41,20 @@ class OnlineSession : private BattleObserver {
 
   ~OnlineSession() override;
 
+  // 场景在主线程上创建、持有和释放会话。最小化时仍要处理联机消息。
+  static bool HasActiveSession();
+
   OnlineSession(const OnlineSession&) = delete;
   OnlineSession& operator=(const OnlineSession&) = delete;
 
   bool is_host() const { return host_ != nullptr; }
   // 连的是不是独立服务器。握手完成前是 false。
   bool is_dedicated() const;
+  int reconnect_seconds() const {
+    return client_ ? client_->reconnect_seconds() : 0;
+  }
+  int response_ms() const { return client_ ? client_->response_ms() : -1; }
+  bool waiting_for_reply() const { return client_ && client_->waiting_for_reply(); }
   // 自己在房间里的位置，也是战斗中的玩家编号。房主是 0；其余由主机分配，
   // 在房间里时可能变（前面的人离开，后面的人往前挪）。
   int local_slot() const;
@@ -98,7 +106,7 @@ class OnlineSession : private BattleObserver {
   void DetachBattleView();
 
  private:
-  OnlineSession() = default;
+  OnlineSession();
 
   // BattleObserver：来自底层会话的战斗通知。
   void OnBattleEvent(const BattleEvent& event) override;

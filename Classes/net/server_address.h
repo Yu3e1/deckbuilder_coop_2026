@@ -3,14 +3,11 @@
 #define CLASSES_NET_SERVER_ADDRESS_H_
 
 #include <string>
+#include <vector>
 
 namespace deckbuilder {
 
-// 「在线联机」不让玩家填地址，游戏自己知道服务器在哪里：
-//   - 默认用写在程序里的这个地址；
-//   - 服务器搬了家，不用重新编译：在游戏的资源文件夹里放一个 server.txt，
-//     里面写一行新地址，游戏就改连那里（见 ChooseServerAddress）。
-// 界面上任何地方都不显示这个地址。
+// 默认地址可由 Resources/server.txt 指定，也可在本次联机时手动更换。
 const char* BuiltInServerAddress();
 
 // 换地址用的小文件叫这个名字。
@@ -24,6 +21,18 @@ std::string ParseServerAddress(const std::string& file_text);
 // 最后用哪个地址：file_text 里有合用的就用它，否则用写在程序里的。
 // file_text 是小文件的内容，没有这个文件时传空字符串。
 std::string ChooseServerAddress(const std::string& file_text);
+
+// 手输地址只接受十进制 IPv4。配置文件还允许主机名。
+bool IsGameIpv4(const std::string& address);
+bool IsServerHost(const std::string& address);
+
+// 去重，常见的局域网地址优先。虚拟组网仍可手动选用。
+std::vector<std::string> OrderedLocalAddresses(
+    const std::vector<std::string>& addresses);
+
+std::string NetworkVersion();
+std::string ProtocolMismatch(int client_protocol);
+std::string ConnectionRefusal(const std::string& reason);
 
 }  // namespace deckbuilder
 

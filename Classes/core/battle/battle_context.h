@@ -55,8 +55,8 @@ class BattleContext {
   // 上限，或者战斗没有接上内容表时不召唤，返回 nullptr。
   virtual Enemy* SummonEnemy(const std::string& enemy_id) = 0;
   // 「成字」：不论笔画，替 writer 写下字帖上该写的那一笔（通用牌「描红」）。
-  // 这场战斗没有字帖时什么都不做。
-  virtual void WriteNextStroke(PlayerCharacter& writer) = 0;
+  // 成功写下一笔才返回 true，未启用字帖时不会消耗合书。
+  virtual bool WriteNextStroke(PlayerCharacter& writer) = 0;
   // 记录「某遗物触发了」，在它产生的效果之前调用，保证日志顺序清楚。
   virtual void NoteRelicTriggered(const PlayerCharacter& owner,
                                   const std::string& relic_name) = 0;
@@ -72,10 +72,10 @@ class BattleContext {
   virtual std::vector<const PlayerCharacter*> Players() const = 0;
   // 按编号取玩家；编号无效或该玩家已阵亡时返回 nullptr。
   virtual PlayerCharacter* PlayerAt(PlayerIndex index) = 0;
-  // player 的队友。队友不止一人时：player 正在打出一张指定了队友的牌，
-  // 就是指定的那一名；否则是当前生命最少的存活队友（相同时取编号小的）。
+  // 优先使用本次效果指定的存活队友。若目标是自己或未指定，则找生命最少的队友。
   // 单机或队友都已阵亡时返回 player 自己。
-  virtual PlayerCharacter& AllyOf(PlayerCharacter& player) = 0;
+  virtual PlayerCharacter& AllyOf(PlayerCharacter& player,
+                                  Combatant* selected = nullptr) = 0;
   // 随机一个存活的敌人，没有时返回 nullptr。使用 Battle 的随机数发生器。
   virtual Enemy* RandomAliveEnemy() = 0;
 };

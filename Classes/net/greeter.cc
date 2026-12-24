@@ -1,7 +1,9 @@
 #include "net/greeter.h"
 
 #include <random>
+
 #include "net/message.h"
+#include "net/server_address.h"
 
 namespace deckbuilder {
 
@@ -9,18 +11,19 @@ Greeter::Greeter(std::unique_ptr<ChannelListener> listener,
                  std::size_t max_pending)
     : listener_(std::move(listener)), max_pending_(max_pending) {}
 
-std::vector<Greeter::Arrival> Greeter::Poll() {
+std::vector<Greeter::Arrival> Greeter::Poll(Clock::time_point now) {
   if (listener_ != nullptr) {
-    for (;;) {
+    // 给已经在对局的玩家留出本轮处理时间。
+    for (int accepted = 0; accepted < 32; ++accepted) {
       std::unique_ptr<MessageChannel> incoming = listener_->Accept();
       if (incoming == nullptr) {
         break;
       }
       if (pending_.size() >= max_pending_ && !pending_.empty()) {
-        pending_.front()->Close();
+        pending_.front().channel->Close();
         pending_.erase(pending_.begin());
       }
-      pending_.push_back(std::move(incoming));
+      pending_.push_back({std::move(incoming), now});
     }
   }
 
@@ -29,12 +32,15 @@ std::vector<Greeter::Arrival> Greeter::Poll() {
     else ++it;
   }
   std::vector<Arrival> arrivals;
-  std::vector<std::unique_ptr<MessageChannel>> still_waiting;
-  for (std::unique_ptr<MessageChannel>& channel : pending_) {
+  std::vector<Pending> still_waiting;
+  for (Pending& pending : pending_) {
+    auto& channel = pending.channel;
     const std::vector<Message> messages = channel->Receive();
     if (messages.empty()) {
-      if (channel->is_open()) {
-        still_waiting.push_back(std::move(channel));
+      if (now - pending.accepted >= std::chrono::seconds(10)) {
+        channel->Close();
+      } else if (channel->is_open()) {
+        still_waiting.push_back(std::move(pending));
       }
       continue;
     }
@@ -49,7 +55,7 @@ std::vector<Greeter::Arrival> Greeter::Poll() {
       Log("拒绝了一个连接：版本不一致（对方是 " +
           std::to_string(hello.protocol_version) + "，这里是 " +
           std::to_string(kProtocolVersion) + "）");
-      channel->Send(Message::Refused("两边的游戏版本不一样，请都更新到最新版"));
+      channel->Send(Message::Refused(ProtocolMismatch(hello.protocol_version)));
       channel->Close();
       continue;
     }

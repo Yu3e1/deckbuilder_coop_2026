@@ -1,4 +1,5 @@
 // 房间流程和战斗同步的测试，使用内存通道，不经过真实网络。
+#include "core/content/game_content.h"
 #include "net/net_test_support.h"
 #include "test_framework.h"
 
@@ -8,12 +9,14 @@ using namespace test;  // NOLINT
 
 // 一个房主会话和一个客机会话，用内存通道连在一起。
 struct HostedRoom {
-  explicit HostedRoom(int enemy_hp = 40) {
+  explicit HostedRoom(int enemy_hp = 40) : HostedRoom(CoopFactory(enemy_hp)) {}
+
+  explicit HostedRoom(Room::BattleFactory factory) {
     auto owned_listener =
         std::unique_ptr<LoopbackListener>(new LoopbackListener());
     listener = owned_listener.get();
     host.reset(
-        new HostSession(std::move(owned_listener), CoopFactory(enemy_hp)));
+        new HostSession(std::move(owned_listener), std::move(factory)));
     client.reset(new ClientSession(listener->Connect()));
     host->set_battle_observer(&host_view);
     client->set_battle_observer(&client_view);
@@ -320,6 +323,33 @@ TEST(Sync_RejectionGoesOnlyToTheSender) {
   EXPECT_EQ(room.host_view.snapshot_count, host_snapshots);
   EXPECT_EQ(room.client_view.snapshot_count, client_snapshots);
   EXPECT_EQ(room.host->battle_controller()->snapshot().enemies[0].hp, 40);
+}
+
+TEST(Sync_AssistSealAndResolutionReachBothPlayersOnce) {
+  HostedRoom room([](const std::vector<std::string>&, const std::string&) {
+    PlayerSetup host;
+    host.character_id = "inkguard";
+    host.deck_ids = {"paper_press"};
+    PlayerSetup guest;
+    guest.character_id = "blightscribe";
+    guest.deck_ids = {"needle"};
+    return GameContent::Instance().CreateBattle({host, guest}, {"paper_wraith"}, 7);
+  });
+  room.EnterBattle();
+  auto* host = room.host->battle_controller();
+  auto* guest = room.client->battle_controller();
+  host->Submit(Command::PassCard(0, 0));
+  room.Pump();
+  EXPECT_TRUE(SameSnapshot(host->snapshot(), guest->snapshot()));
+  EXPECT_EQ(guest->snapshot().players[1].hand.back().passed_by, 0);
+  EXPECT_EQ(guest->snapshot().players[0].pass_skill, "护墨");
+  guest->Submit(Command::PlayCard(1, 1));
+  room.Pump();
+  EXPECT_TRUE(SameSnapshot(host->snapshot(), guest->snapshot()));
+  EXPECT_TRUE(guest->snapshot().players[1].assist_used);
+  EXPECT_EQ(guest->snapshot().players[1].block, 8);
+  EXPECT_TRUE(room.client_view.sequences == room.host_view.sequences);
+  EXPECT_TRUE(room.client_view.SequencesAreContiguous());
 }
 
 TEST(Sync_PassedCardMovesBetweenTheTwoScreens) {

@@ -13,7 +13,14 @@ namespace deckbuilder {
 // 建立连接或监听失败时抛出，what() 是可以直接显示给玩家的中文说明。
 class NetworkError : public std::runtime_error {
  public:
-  explicit NetworkError(const std::string& what) : std::runtime_error(what) {}
+  enum class Kind { kNetwork, kAddress, kTimeout };
+
+  explicit NetworkError(const std::string& what, Kind kind = Kind::kNetwork)
+      : std::runtime_error(what), kind_(kind) {}
+  Kind kind() const { return kind_; }
+
+ private:
+  Kind kind_;
 };
 
 // 一个 TCP 套接字。
@@ -36,9 +43,9 @@ class Socket {
   Socket(const Socket&) = delete;
   Socket& operator=(const Socket&) = delete;
 
-  // 在本机所有网卡上监听 port。port 为 0 时由系统挑一个空闲端口，
+  // 地址留空时监听所有网卡。port 为 0 时由系统挑一个空闲端口，
   // 可用 local_port() 查询（测试使用）。失败时抛出 NetworkError。
-  static Socket Listen(std::uint16_t port);
+  static Socket Listen(std::uint16_t port, const std::string& bind_ip = "");
 
   // 连接 host:port，最多等待 timeout_ms 毫秒。失败时抛出 NetworkError。
   // 这是唯一会等待的调用，界面应在调用前显示「正在连接」。
