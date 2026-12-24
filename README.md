@@ -1,6 +1,6 @@
 # 墨渊
 
-**水墨风联机卡组构筑冒险** · 单人冒险 / 2–4 人合作 · [6.3 发布页](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/tag/v6.3.0) · [Windows 免安装版](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-6.3-Portable.zip) · [安卓安装包](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-Android-6.3-build7.apk) · [6.2 实机演示](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-6.2-Demo.mp4)
+**水墨风联机卡组构筑冒险** · 单人冒险 / 2–4 人合作 · [6.3 发布页](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/tag/v6.3.0) · [交互版玩家手册](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-6.3-Player-Guide.html) · [Windows 免安装版](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-6.3-Portable.zip) · [安卓安装包](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-Android-6.3-build7.apk) · [6.2 实机演示](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-6.2-Demo.mp4)
 
 **第一次和朋友玩**　登录有仓库访问权限的 GitHub 账号，下载上方的 Windows 或安卓客户端。打开「在线联机」，保留默认服务器。只约朋友就点「创建房间」并私发四位房号。想让同服玩家直接加入，点「房间列表」→「公开建房」。
 
@@ -23,7 +23,7 @@
 
 **边玩边查**　[角色与流派](#角色与流派) · [卡牌图鉴](#卡牌图鉴) · [写字机制](#写字机制) · [十二字谱](#十二字谱) · [状态与伤害](#状态与伤害计算) · [墨丸](#九种墨丸) · [遗物](#三十二件遗物) · [奇遇](#八个奇遇怎么取舍) · [首领与破招](#首领与破招) · [敌人招式](#普通敌人与精英)
 
-**了解项目**　[水墨界面](#水墨界面与战斗反馈) · [设计创新](#设计创新) · [结算顺序](#出牌与结算顺序) · [构建与测试](#构建与测试) · [团队分工](#团队分工) · [素材](#创作与素材)
+**了解项目**　[水墨界面](#水墨界面与战斗反馈) · [设计创新](#设计创新) · [结算顺序](#出牌与结算顺序) · [构建与测试](#构建与测试) · [团队分工](#团队分工) · [AI 辅助使用说明](#ai-辅助使用说明) · [素材](#创作与素材)
 
 ## 开始游戏
 
@@ -851,4 +851,11 @@ CTest 启动一个 `core_tests` 程序，程序里有 **610 个用例**。全部
 
 玩法设计参考了《杀戮尖塔》的分支地图和战后选牌。成字、递牌援助和首领破招围绕笔画与字帖展开。[设计文档](docs/design.md)列出了战斗规则、联机协议与测试范围。
 
-团队确定视觉方向、编写提示词并根据试玩调整。大多数美术图片采用 AI 辅助生成，包括 19 张角色与敌人立绘、战斗背景和卡面插图。UI 设计和战斗特效也使用了 AI 辅助。引擎、字体、图片来源与许可见[素材说明](docs/third-party.md)。
+### AI 辅助使用说明
+
+据项目组估算，**约 15% 的项目内容在 AI 辅助下完成**。这一比例反映整个项目中使用 AI 辅助的范围，团队分工表中的比例反映两位成员各自承担的工作。
+
+- **美术与界面**　团队确定水墨风格、编写提示词，并根据试玩反馈调整画面。大多数美术图片采用 AI 辅助生成，包括 19 张角色与敌人立绘、战斗背景和卡面插图。战斗 UI 布局、卡牌分类标记和战斗特效设计也使用了 AI 辅助。
+- **开发、测试与文档**　AI 协助实现和调试了部分联机功能，也用于编写部分测试用例和整理玩家手册。
+
+引擎、字体、图片来源与许可见[素材说明](docs/third-party.md)。
