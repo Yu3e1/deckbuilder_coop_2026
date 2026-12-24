@@ -35,9 +35,9 @@ int RecordFinishedRun(const AdventureRun& run, bool won) {
   outcome.battles_won = run.battles_won();
   RunRecords records = save_store::LoadRecords();
   const bool unlocked = records.Record(outcome);
-  save_store::SaveRecords(records);
+  const auto status = save_store::SaveRecords(records);
   save_store::DeleteRun();
-  return unlocked ? records.highest_unlocked_difficulty() : -1;
+  return unlocked && status != save_store::SaveResult::kFailed ? records.highest_unlocked_difficulty() : -1;
 }
 
 // 现在连着的联机冒险。会话放在这里，冒险的各个场景才不用一个个往下传。
@@ -181,8 +181,6 @@ void ShowSceneForRun(const AdventureRunPtr& run) {
   cocos2d::Scene* scene = nullptr;
   switch (run->phase()) {
     case RunPhase::kChoosingNode:
-      // 回到地图就存一次档：关掉游戏再打开，从这里接着走。
-      save_store::SaveRun(*run);
       scene = AdventureMapScene::Create(run);
       break;
     case RunPhase::kInBattle: {

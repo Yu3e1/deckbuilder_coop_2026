@@ -17,6 +17,7 @@ RoomServer::RoomServer(std::unique_ptr<ChannelListener> listener,
       factory_(std::move(factory)),
       encounter_ids_(std::move(encounter_ids)),
       rng_(seed) {
+  greeter_.SetDirectory([this] { return ListRooms(); });
   if (encounter_ids_.empty()) {
     throw std::invalid_argument("server needs at least one encounter");
   }
@@ -35,6 +36,7 @@ void RoomServer::Update() {
     it->second->Update();
     if (it->second->player_count() == 0) {
       Log("房间 " + it->first + " 没有人了，已关闭");
+      public_rooms_.erase(it->first);
       it = rooms_.erase(it);
     } else {
       ++it;
@@ -104,7 +106,22 @@ void RoomServer::Place(Greeter::Arrival arrival) {
   });
   Log("开了一个新房间 " + code);
   room->Join(std::move(arrival.channel));
+  if (arrival.public_room) public_rooms_.insert(code);
   rooms_[code] = std::move(room);
+}
+
+Message RoomServer::ListRooms() const {
+  Message response;
+  response.type = MessageType::kRoomList;
+  for (const auto& code : public_rooms_) {
+    const Room* room = FindRoom(code);
+    if (!room || room->in_battle() || room->in_adventure()) continue;
+    const int players = room->player_count();
+    if (players > 0 && players < kMaxPlayers) {
+      response.listings.push_back({code, players, room->lobby().encounter_id});
+    }
+  }
+  return response;
 }
 
 std::string RoomServer::NewRoomCode() {

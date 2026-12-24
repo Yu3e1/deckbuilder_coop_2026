@@ -590,6 +590,14 @@ std::string EncodeMessage(const Message& message) {
       writer.WriteBool(message.join_only);
       writer.WriteString(message.text);
       break;
+    case MessageType::kRoomList:
+      writer.WriteCount(message.listings.size());
+      for (const auto& row : message.listings) {
+        writer.WriteString(row.code);
+        writer.WriteI32(row.players);
+        writer.WriteString(row.encounter);
+      }
+      break;
     case MessageType::kLink:
       writer.WriteI32(message.serial);
       writer.WriteI32(message.ack);
@@ -660,7 +668,7 @@ Message DecodeMessage(const std::string& payload) {
   Message message;
   const std::uint8_t raw_type = reader.ReadU8();
   if (raw_type < static_cast<std::uint8_t>(MessageType::kHello) ||
-      raw_type > static_cast<std::uint8_t>(MessageType::kLink)) {
+      raw_type > static_cast<std::uint8_t>(MessageType::kRoomList)) {
     throw DecodeError("unknown message type");
   }
   message.type = static_cast<MessageType>(raw_type);
@@ -680,6 +688,25 @@ Message DecodeMessage(const std::string& payload) {
       message.text = reader.ReadString();
       if (message.text.size() > 64) throw DecodeError("bad ticket");
       break;
+    case MessageType::kRoomList: {
+      const auto count = reader.ReadCount(kMaxListings);
+      for (std::size_t i = 0; i < count; ++i) {
+        RoomListing row;
+        row.code = reader.ReadString();
+        row.players = reader.ReadI32();
+        row.encounter = reader.ReadString();
+        if (row.code.empty() || !IsValidRoomCode(row.code) ||
+            row.players < 1 || row.players >= kMaxPlayers ||
+            row.encounter.empty() || row.encounter.size() > 64) {
+          throw DecodeError("invalid room listing");
+        }
+        for (const auto& other : message.listings) {
+          if (row.code == other.code) throw DecodeError("duplicate room listing");
+        }
+        message.listings.push_back(row);
+      }
+      break;
+    }
     case MessageType::kLink:
       message.serial = reader.ReadI32();
       message.ack = reader.ReadI32();

@@ -33,6 +33,25 @@ void OnlineMenuScene::BuildQuickMenu() {
   settings->setPosition(Vec2(1042, 619));
   quick_->addChild(settings);
 
+  auto* list = MakeButton("房间列表", Size(178, 48), Color3B(51, 89, 87),
+                           [this] { ShowDirectory(true); });
+  list->setPosition(Vec2(844, 619));
+  quick_->addChild(list);
+  auto* recent = MakeButton("", Size(230, 48), secondary, [this] {
+    const auto rooms = History().For(address_);
+    if (!rooms.empty()) JoinListed(rooms.front());
+  });
+  recent->setPosition(Vec2(594, 619));
+  recent_label_ = MakeLabel("", 21, theme::kPaper);
+  recent_label_->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+  recent_label_->setPosition(115, 24);
+  recent->addChild(recent_label_);
+  recent_button_ = recent;
+  quick_->addChild(recent);
+  directory_ = Node::create();
+  directory_->setVisible(false);
+  addChild(directory_, 2);
+
   auto* host = MakePanel(Size(540, 420), theme::kBoard);
   host->setPosition(Vec2(60, 150));
   quick_->addChild(host);
@@ -57,7 +76,7 @@ void OnlineMenuScene::BuildQuickMenu() {
     host->addChild(icon);
   }
 
-  auto* help = MakeLabel("建房后点「复制邀请」，发给朋友。", 22, dim);
+  auto* help = MakeLabel("好友房不公开。建好后点「复制邀请」。", 22, dim);
   help->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
   help->setPosition(270, 148);
   host->addChild(help);
@@ -103,11 +122,7 @@ void OnlineMenuScene::BuildQuickMenu() {
 
 void OnlineMenuScene::RefreshDigits() {
   using namespace cocos2d;
-  const std::string server = address_ == BuiltInServerAddress()
-      ? "默认服务器" : "自选服务器  " + address_;
-  server_label_->setString(server + "      " + NetworkVersion());
-  server_label_->setScale(1);
-  FitLabelWidth(server_label_, 908);
+  UpdateServerLabel();
   for (std::size_t i = 0; i < digits_.size(); ++i) {
     const bool filled = i < room_code_.size();
     const std::string value = filled ? room_code_.substr(i, 1) : "";

@@ -35,7 +35,7 @@ class ResumeChannel final : public MessageChannel {
   };
 
   // 客户端只有在收到房主颁发的续连凭据后才会重试。
-  ResumeChannel(Wire wire, Dial dial);
+  ResumeChannel(Wire wire, Dial dial, bool public_room = false);
   explicit ResumeChannel(std::shared_ptr<Link> link);
   ~ResumeChannel() override;
   void Send(const Message& message) override;
@@ -53,6 +53,7 @@ class ResumeChannel final : public MessageChannel {
   void Redial(Clock::time_point now);
   bool ReadPacket(const Message& packet, std::vector<Message>& result);
   void Bind(const Message& packet);
+  bool public_room_ = false;
   bool expired_ = false;
   std::shared_ptr<Link> link_;
   Dial dial_;

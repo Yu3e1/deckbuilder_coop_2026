@@ -14,8 +14,8 @@ constexpr std::size_t kWindow = 128;
 constexpr auto kGrace = std::chrono::seconds(kReconnectGraceSeconds);
 }  // namespace
 
-ResumeChannel::ResumeChannel(Wire wire, Dial dial)
-    : link_(std::make_shared<Link>()), dial_(std::move(dial)) {
+ResumeChannel::ResumeChannel(Wire wire, Dial dial, bool public_room)
+    : public_room_(public_room), link_(std::make_shared<Link>()), dial_(std::move(dial)) {
   link_->wire = std::move(wire);
 }
 
@@ -68,7 +68,7 @@ void ResumeChannel::Send(const Message& message) {
   Link& l = *link_;
   if (message.type == MessageType::kHello && dial_) {
     Message hello = message;
-    hello.text = "resume";
+    hello.text = public_room_ ? kCreatePublicRoom : "resume";
     timer_.Sent(0, Clock::now());
     l.wire->Send(hello);
     l.waiting = true;

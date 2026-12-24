@@ -38,8 +38,9 @@ git log --oneline -- Classes/core/card Classes/core/character Classes/scenes Cla
 
 | 用途 | 文件 | 使用方式 |
 | --- | --- | --- |
-| 阅读和编译 | `MoYuan-6.2-Source.zip` | 包括 `Classes/`、`Resources/`、平台入口、服务器、测试、脚本、构建配置、README 和 `docs/`。客户端另需 Cocos2d-x 4.0。 |
-| Windows 直接试玩 | `MoYuan-6.2-Portable.zip` | 全部解压，双击 `MoYuanPreview.exe`。一起保留 DLL、`Resources/`、试玩和联机说明。 |
-| 自行搭建服务 | `MoYuan-6.2-Server.zip` | 按[联机指南](playing.md#联机步骤)运行 `DeckbuilderServer.exe`。使用默认在线服务或局域网直连时无须此包。 |
+| 阅读和编译 | `MoYuan-6.3-Source.zip` | 包括 `Classes/`、`Resources/`、平台入口、服务器、测试、脚本、构建配置、README 和 `docs/`。客户端另需 Cocos2d-x 4.0。 |
+| Windows 直接试玩 | `MoYuan-6.3-Portable.zip` | 全部解压，双击 `MoYuanPreview.exe`。一起保留 DLL、`Resources/`、试玩和联机说明。 |
+| 安卓直接试玩 | `MoYuan-Android-6.3-build7.apk` | 使用 ARM64 或 ARMv7 设备，详见[安卓说明](../android/README.md)。 |
+| 自行搭建服务 | `MoYuan-6.3-Server.zip` | 按[联机指南](playing.md#联机步骤)运行 `DeckbuilderServer.exe`。使用默认在线服务或局域网直连时无须此包。 |
 
-上述压缩包名称对应 6.2 试玩发布。编译生成的文件、引擎副本、个人存档、测试日志和 `.git/` 不放入源码压缩包。
+上述文件对应 6.3 发布版。编译生成的文件、引擎副本、个人存档、测试日志和 `.git/` 不放入源码压缩包。

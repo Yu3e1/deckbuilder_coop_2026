@@ -9,6 +9,7 @@
 
 #include "net/online_session.h"
 #include "ui/room_connection.h"
+#include "ui/room_browser.h"
 
 #include "cocos2d.h"
 
@@ -19,6 +20,7 @@ class OnlineMenuScene : public cocos2d::Scene {
   CREATE_FUNC(OnlineMenuScene);
 
   bool init() override;
+  static OnlineMenuScene* ReturnToServer(const std::string& address);
   void update(float delta) override;
 
  protected:
@@ -27,6 +29,20 @@ class OnlineMenuScene : public cocos2d::Scene {
  private:
   void BuildConnectionOptions();
   void BuildQuickMenu();
+  void CheckServer();
+  void UpdateServerLabel();
+  void ShowDirectory(bool visible);
+  void DrawDirectory();
+  void JoinListed(const std::string& code);
+  static RecentRooms& History();
+
+  RoomBrowser browser_;
+  cocos2d::Node* directory_ = nullptr;
+  cocos2d::Node* recent_button_ = nullptr;
+  cocos2d::Label* recent_label_ = nullptr;
+  std::size_t page_ = 0;
+  bool redraw_directory_ = false;
+  bool public_request_ = false;
   void BuildKeypad(cocos2d::Node* parent, bool digits_only);
   void ShowQuickMenu(bool quick);
   bool QuickMenu() const;
@@ -47,7 +63,7 @@ class OnlineMenuScene : public cocos2d::Scene {
 
   void HostRoom();
   void JoinRoom();
-  void Connect(bool join_only, const std::string& code);
+  void Connect(bool join_only, const std::string& code, bool public_room = false);
   bool Busy() const;
   void ShowLocalAddress();
 

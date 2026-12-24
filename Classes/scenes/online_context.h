@@ -21,6 +21,8 @@ struct OnlineContext {
   std::string remote_address;
   // 从「在线联机」进入，地址可由玩家在连接前指定。
   bool internet = false;
+  // 已确认由公开入口建房，或已从目录看到该房间。
+  bool public_room = false;
 };
 
 }  // namespace deckbuilder

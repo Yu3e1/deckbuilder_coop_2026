@@ -158,6 +158,7 @@ bool AdventureSetupScene::init() {
   auto* keyboard = cocos2d::EventListenerKeyboard::create();
   keyboard->onKeyPressed = [this](cocos2d::EventKeyboard::KeyCode code,
                                   cocos2d::Event* /*event*/) {
+    if (entering_ || overwrite_) return;
     using KeyCode = cocos2d::EventKeyboard::KeyCode;
     if (code >= KeyCode::KEY_0 && code <= KeyCode::KEY_9) {
       const int digit =
@@ -184,13 +185,10 @@ bool AdventureSetupScene::init() {
   back->setPosition(cocos2d::Vec2(60.0f, 60.0f));
   addChild(back);
 
-  // 已经存着一局时提醒一句：新开的一局会把它盖掉。
-  if (save_store::HasRun()) {
-    auto* warning =
-        MakeLabel("已经存着一局冒险：开始新的一局会把它盖掉", 15.0f, kGoldText);
-    warning->setPosition(900.0f, 134.0f);
-    addChild(warning);
-  }
+  save_notice_ = MakeLabel(save_store::HasRunFile() ? "已有冒险进度，开始前将再次确认" : "",
+                           15.0f, kGoldText);
+  save_notice_->setPosition(920.0f, 134.0f);
+  addChild(save_notice_);
 
   RefreshSelection();
   RefreshSeed();
@@ -200,6 +198,14 @@ bool AdventureSetupScene::init() {
 }
 
 void AdventureSetupScene::update(float /*delta*/) {
+  // 等按钮事件返回后再移除弹窗，避免在自己的回调里销毁按钮。
+  if (overwrite_ && !overwrite_->isVisible()) {
+    overwrite_->removeFromParent();
+    overwrite_ = nullptr;
+    if (confirm_new_) EnterMap();
+    confirm_new_ = false;
+    return;
+  }
   if (pending_difficulty_step_ == 0) {
     return;
   }
@@ -283,16 +289,56 @@ void AdventureSetupScene::RefreshSeed() {
 }
 
 void AdventureSetupScene::StartRun() {
-  const GameContent& content = GameContent::Instance();
-  const std::string& character_id =
-      content.character_ids()[selected_character_];
-  // 没填，或者填的全是 0：随机挑一个种子。
-  std::uint32_t seed = 0;
-  if (ParseSeed(seed_text_, &seed)) {
-    ShowSceneForRun(StartAdventure(character_id, seed, difficulty_));
-  } else {
-    ShowSceneForRun(StartRandomAdventure(character_id, difficulty_));
+  if (entering_ || overwrite_) return;
+  if (save_store::HasRunFile()) {
+    ShowOverwriteDialog();
+    return;
   }
+  EnterMap();
+}
+
+void AdventureSetupScene::ShowOverwriteDialog() {
+  overwrite_ = MakePanel(cocos2d::Size(1280, 720), cocos2d::Color3B(28, 24, 21));
+  overwrite_->setBackGroundColorOpacity(158);
+  overwrite_->setTouchEnabled(true);
+  addChild(overwrite_, 100);
+  auto* box = MakePanel(cocos2d::Size(520, 224), kOptionColor);
+  box->setPosition(cocos2d::Vec2(380, 248));
+  overwrite_->addChild(box);
+  auto* title = MakeTitle("替换现有进度？", 30.0f, kGoldText);
+  title->setPosition(36, 178);
+  box->addChild(title);
+  auto* hint = MakeLabel("新冒险会覆盖原来的进度和备份，战绩保留。", 19.0f);
+  hint->setPosition(36, 124);
+  box->addChild(hint);
+  auto* cancel = MakeButton("保留原进度", {206, 52}, {74, 104, 86}, [this] {
+    overwrite_->setVisible(false);
+  });
+  cancel->setPosition(cocos2d::Vec2(36, 30));
+  box->addChild(cancel);
+  auto* accept = MakeButton("确认新开", {206, 52}, kSelectedColor, [this] {
+    confirm_new_ = true;
+    overwrite_->setVisible(false);
+  });
+  accept->setPosition(cocos2d::Vec2(278, 30));
+  box->addChild(accept);
+}
+
+void AdventureSetupScene::EnterMap() {
+  if (entering_) return;
+  entering_ = true;
+  const GameContent& content = GameContent::Instance();
+  const std::string& character = content.character_ids()[selected_character_];
+  std::uint32_t seed = 0;
+  const auto run = ParseSeed(seed_text_, &seed)
+      ? StartAdventure(character, seed, difficulty_)
+      : StartRandomAdventure(character, difficulty_);
+  if (save_store::SaveRun(*run) == save_store::SaveResult::kFailed) {
+    entering_ = false;
+    save_notice_->setString("存档失败，请检查空间和写入权限后重试");
+    return;
+  }
+  ShowSceneForRun(run);
 }
 
 }  // namespace deckbuilder

@@ -38,7 +38,7 @@ void ConnectionNotice::Update(cocos2d::Node* parent, const OnlineSession& sessio
     const float fraction = static_cast<float>(remaining) / kReconnectGraceSeconds;
     progress_->setScaleX(fraction);
     text_->setColor(Color3B(241, 204, 137));
-    text_->setString("正在恢复连接，请勿重复操作　·　剩余 " +
+    text_->setString("正在自动重连，请留在这里　·　剩余 " +
                      std::to_string(remaining) + " 秒");
   } else {
     text_->setColor(Color3B(155, 221, 166));

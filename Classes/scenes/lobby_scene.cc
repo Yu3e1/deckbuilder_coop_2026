@@ -14,6 +14,7 @@
 #include "scenes/adventure_flow.h"
 #include "scenes/battle_scene.h"
 #include "scenes/main_menu_scene.h"
+#include "scenes/online_menu_scene.h"
 #include "ui/room_code.h"
 #include "ui/coop_input.h"
 #include "ui/ui_helpers.h"
@@ -158,9 +159,12 @@ std::string LobbyScene::StatusText() const {
     case SessionState::kDisconnected:
       // 对面不让进的时候会先说明原因（房间满了、正在战斗、版本不同）。
       if (!session.refusal().empty()) {
+        if (context_.internet && session.refusal().find("重连") != std::string::npos) {
+          return "重连已结束。点「离开房间」，再点「再加入」尝试回房。";
+        }
         return session.refusal() + "　请点「离开房间」";
       }
-      return session.is_dedicated() ? "和服务器的连接已断开，请离开后重新连接"
+      return session.is_dedicated() ? "连接已断开，离开后可从最近房间重新加入"
                                     : "连接已断开，请离开房间后重新加入";
     case SessionState::kLobby:
     case SessionState::kInBattle:
@@ -216,11 +220,13 @@ void LobbyScene::Refresh() {
   // 服务器上的房间有房间号：朋友在联机入口填同一个号就进这一间。
   if (!session->room_code().empty()) {
     const std::string number = session->room_code();
-    auto* code = MakeTitle("房间号  " + number, 36.0f, kGoldText);
+    const std::string prefix = context_.public_room ? "公开房  " : "房间号  ";
+    auto* code = MakeTitle(prefix + number, 36.0f, kGoldText);
     code->setAnchorPoint(cocos2d::Vec2::ANCHOR_BOTTOM_RIGHT);
     code->setPosition(1220.0f, 662.0f);
     dynamic_layer_->addChild(code);
-    auto* tip = MakeLabel(in_room ? "发邀请或四位房号给朋友" : "", 16.0f, kDimText);
+    const char* note = context_.public_room ? "同服玩家可从列表加入" : "发邀请或四位房号给朋友";
+    auto* tip = MakeLabel(in_room ? note : "", 16.0f, kDimText);
     tip->setAnchorPoint(cocos2d::Vec2::ANCHOR_BOTTOM_RIGHT);
     tip->setPosition(1220.0f, 640.0f);
     dynamic_layer_->addChild(tip);
@@ -432,7 +438,10 @@ void LobbyScene::Leave() {
   }
   leaving_ = true;
   // 本场景销毁时会话随之析构，连接自动关闭，对方会收到断开通知。
-  cocos2d::Director::getInstance()->replaceScene(MainMenuScene::create());
+  cocos2d::Scene* next = context_.internet
+      ? static_cast<cocos2d::Scene*>(OnlineMenuScene::ReturnToServer(context_.remote_address))
+      : nullptr;
+  cocos2d::Director::getInstance()->replaceScene(next ? next : MainMenuScene::create());
 }
 
 }  // namespace deckbuilder

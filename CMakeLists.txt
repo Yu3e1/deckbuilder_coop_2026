@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.10)
 set(APP_NAME DeckbuilderCoop)
 project(${APP_NAME})
 
-set(COCOS2DX_ROOT_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cocos2d)
+set(COCOS2DX_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cocos2d" CACHE PATH "Cocos2d-x 4.0")
 if(NOT EXISTS ${COCOS2DX_ROOT_PATH}/cocos)
   message(FATAL_ERROR
     "找不到 Cocos2d-x 引擎：请把 Cocos2d-x 4.0 解压到 ${COCOS2DX_ROOT_PATH}")
@@ -60,6 +60,11 @@ add_executable(${APP_NAME} ${all_code_files})
 set_target_properties(${APP_NAME} PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED ON)
 
 target_link_libraries(${APP_NAME} cocos2d)
+option(MOYUAN_PORTABLE "Save next to the Windows game resources" OFF)
+if(WIN32 AND MOYUAN_PORTABLE)
+  set_source_files_properties(Classes/app/app_delegate.cc PROPERTIES
+                              COMPILE_DEFINITIONS MOYUAN_PORTABLE)
+endif()
 target_include_directories(${APP_NAME}
   PRIVATE Classes
   PRIVATE third_party

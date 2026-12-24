@@ -115,7 +115,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1
 
 - 报引擎目录缺失时，检查是否多套了一层目录。应当能直接找到 `cocos2d/cocos/CMakeLists.txt`。
 - 从其他架构、不同 Visual Studio 版本或不同目录切换工程时，请给 `-B` 指定新目录，并在后续构建命令中使用同一目录。
-- 免安装包 `MoYuan-6.2-Portable.zip` 使用 `MoYuanPreview.exe`。上述脚本生成的本机打包版使用 `DeckbuilderCoop.exe`。保留各自的运行库和资源，避免跨目录混用。
+- 免安装包 `MoYuan-6.3-Portable.zip` 使用 `MoYuanPreview.exe`。上述脚本生成的本机打包版使用 `DeckbuilderCoop.exe`。保留各自的运行库和资源，避免跨目录混用。
 - Win32 客户端和引擎使用动态运行库。Cocos2d-x 4.0 的部分预编译图像库还请求静态库，根目录 CMake 只在客户端链接时排除冲突项。编译器对引擎自身的类型转换提示与项目源码警告应分开核对。
 - Windows 客户端采用二维卡牌布局和动画，不使用物理模拟。CMake 在编译引擎与客户端时一并关闭 Chipmunk 和 Bullet，避免链接未使用的物理库。
 

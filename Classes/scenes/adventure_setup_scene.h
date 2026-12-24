@@ -27,6 +27,12 @@ class AdventureSetupScene : public cocos2d::Scene {
   // 难度那一行：名字、这一级生效的规则、两个加减按钮能不能点。
   void RefreshDifficulty();
   void StartRun();
+  void EnterMap();
+  void ShowOverwriteDialog();
+  bool entering_ = false;
+  bool confirm_new_ = false;
+  cocos2d::ui::Layout* overwrite_ = nullptr;
+  cocos2d::Label* save_notice_ = nullptr;
 
   void update(float delta) override;
 

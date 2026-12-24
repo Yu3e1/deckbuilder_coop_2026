@@ -1,7 +1,6 @@
 #include "scenes/save_store.h"
 
 #include <string>
-#include <utility>
 
 #include "adventure/chapters.h"
 #include "adventure/run_save.h"
@@ -10,65 +9,72 @@
 
 namespace deckbuilder {
 namespace save_store {
-
 namespace {
+std::string notice;
 
-// 两个文件都放在引擎给的「可写目录」里（Windows 上是
-// C:\Users\用户名\AppData\Local\程序名\）。
-std::string PathOf(const char* file_name) {
-  return cocos2d::FileUtils::getInstance()->getWritablePath() + file_name;
+LocalSaveFile File(const char* name) {
+  return LocalSaveFile(cocos2d::FileUtils::getInstance()->getWritablePath() + name);
 }
 
-std::string RunPath() { return PathOf("moyuan_run.txt"); }
-std::string RecordsPath() { return PathOf("moyuan_records.txt"); }
+LocalSaveFile Progress() { return File("moyuan_run.txt"); }
+LocalSaveFile Records() { return File("moyuan_records.txt"); }
 
-// 文件不存在时返回空字符串。
-std::string ReadFile(const std::string& path) {
-  cocos2d::FileUtils* files = cocos2d::FileUtils::getInstance();
-  if (!files->isFileExist(path)) {
-    return "";
-  }
-  return files->getStringFromFile(path);
+std::shared_ptr<AdventureRun> Restore(const std::string& text) {
+  RunSave save;
+  if (!DecodeRunSave(text, &save)) return nullptr;
+  return AdventureRun::Restore(GameContent::Instance(),
+                               GenerateCampaign(save.seed), save);
 }
-
 }  // namespace
 
-std::shared_ptr<AdventureRun> LoadRun() {
-  RunSave save;
-  if (!DecodeRunSave(ReadFile(RunPath()), &save)) {
-    return nullptr;
-  }
-  std::unique_ptr<AdventureRun> run = AdventureRun::Restore(
-      GameContent::Instance(), GenerateCampaign(save.seed), save);
-  return std::shared_ptr<AdventureRun>(std::move(run));
+bool HasRunFile() { return Progress().Exists(); }
+
+std::shared_ptr<AdventureRun> LoadRun(bool* from_backup) {
+  if (from_backup) *from_backup = false;
+  auto run = Restore(Progress().Read());
+  if (run) return run;
+  run = Restore(Progress().ReadBackup());
+  if (from_backup) *from_backup = run != nullptr;
+  return run;
 }
 
-bool HasRun() { return LoadRun() != nullptr; }
-
-void SaveRun(const AdventureRun& run) {
-  if (!run.CanSave()) {
-    return;
+SaveResult SaveRun(const AdventureRun& run) {
+  if (!run.CanSave()) return SaveResult::kFailed;
+  const std::string text = EncodeRunSave(run.Save());
+  // 开局和继续冒险都会进入地图，已经校验过的相同进度无需重复写。
+  const auto file = Progress();
+  if (file.Read() == text && file.ReadBackup() == text) {
+    return SaveResult::kBackedUp;
   }
-  cocos2d::FileUtils::getInstance()->writeStringToFile(
-      EncodeRunSave(run.Save()), RunPath());
+  return file.Write(text);
 }
 
-void DeleteRun() {
-  cocos2d::FileUtils* files = cocos2d::FileUtils::getInstance();
-  if (files->isFileExist(RunPath())) {
-    files->removeFile(RunPath());
-  }
+bool DeleteRun() {
+  if (Progress().Erase()) return true;
+  notice = "无法清除旧进度，请检查存档目录权限";
+  return false;
+}
+
+std::string TakeNotice() {
+  std::string message;
+  message.swap(notice);
+  return message;
 }
 
 RunRecords LoadRecords() {
   RunRecords records;
-  RunRecords::Decode(ReadFile(RecordsPath()), &records);
+  if (!RunRecords::Decode(Records().Read(), &records)) {
+    RunRecords::Decode(Records().ReadBackup(), &records);
+  }
   return records;
 }
 
-void SaveRecords(const RunRecords& records) {
-  cocos2d::FileUtils::getInstance()->writeStringToFile(records.Encode(),
-                                                       RecordsPath());
+SaveResult SaveRecords(const RunRecords& records) {
+  const auto status = Records().Write(records.Encode());
+  if (status == SaveResult::kFailed) {
+    notice = "战绩未保存，请检查磁盘空间和写入权限";
+  }
+  return status;
 }
 
 }  // namespace save_store

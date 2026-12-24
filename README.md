@@ -1,8 +1,8 @@
 # 墨渊
 
-**水墨风联机卡组构筑冒险** · 单人冒险 / 2–4 人合作 · [6.2.0 发布页](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/tag/v6.2.0) · [Windows 免安装版](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-6.2-Portable.zip) · [安卓安装包](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-Android-6.2-build5.apk) · [观看实机演示](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-6.2-Demo.mp4)
+**水墨风联机卡组构筑冒险** · 单人冒险 / 2–4 人合作 · [6.3 发布页](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/tag/v6.3.0) · [Windows 免安装版](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-6.3-Portable.zip) · [安卓安装包](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-Android-6.3-build7.apk) · [6.2 实机演示](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.2.0/MoYuan-6.2-Demo.mp4)
 
-> **先看你手里的版本。** 上面的 GitHub 下载和当前仓库源码对应 6.2.0。下文以 6.3 试玩版为例，6.3 客户端由项目成员单独分发。两个版本都可以用四位房号联机。想从[房间列表](#公开房间和最近加入)直接加入，请使用 6.3 客户端并连接支持列表的服务端。
+**第一次和朋友玩**　登录有仓库访问权限的 GitHub 账号，下载上方的 Windows 或安卓客户端。打开「在线联机」，保留默认服务器。只约朋友就点「创建房间」并私发四位房号。想让同服玩家直接加入，点「房间列表」→「公开建房」。
 
 古藏书阁被蚀墨侵染。你和同伴化身书灵，穿过蚀墨书阁，潜入墨渊，最后登上错简天阁，挑战错简之主。
 
@@ -31,17 +31,17 @@
 
 ### 下载后打开哪个文件
 
-**从 GitHub 下载 6.2.0**　请登录有仓库访问权限的账号，选择上方的 Windows 免安装版或安卓安装包。Windows 使用 `MoYuan-6.2-Portable.zip`，安卓使用 `MoYuan-Android-6.2-build5.apk`。这一版修复了连续显示大量不同汉字时可能发生的闪退和漏字问题。更新时请先保留旧目录与存档。
-
-**收到 6.3 试玩包**　拿到离线合集的朋友可以直接解压，打开「先读我.txt」。只想玩游戏，选 Windows 或安卓包即可。先看主菜单标题下的版本号。6.3 继续使用协议 16。和使用 6.2.1 的朋友组队时，直接通过四位房号加入。6.3 新增服务器状态、公开房间列表和最近房间，原有好友房入口保持不变。旧版存档可以继续使用，迁移步骤见[存档与结算](#存档与结算)。
+**只想玩游戏，选 Windows 或安卓包即可。** 仓库里的 `apk/` 是早期版本的解包文件，安装请用发布页的 `.apk`。 先看主菜单标题下的版本号。6.3 继续使用协议 16。和使用 6.2.1 的朋友组队时，直接通过四位房号加入。6.3 新增服务器状态、公开房间列表和最近房间，原有好友房入口保持不变。旧版存档可以继续使用，迁移步骤见[存档与结算](#存档与结算)。
 
 | 手里的文件 | 用途 | 下一步 |
 | --- | --- | --- |
-| `MoYuan-6.3-Portable.zip` | Windows 10 / 11 免安装游戏，单人和联机都用它 | 右键选择「全部解压」，打开解压出的文件夹，双击 `MoYuanPreview.exe` |
-| `MoYuan-Android-6.3-build7.apk` | 安卓手机或平板，ARM64 / ARMv7 | 将 APK 传到手机，在文件管理器里点开安装。横屏进入游戏，长按卡牌看详情。安装前请核对版本号和来源 |
-| `MoYuan-Android-6.3-Source.zip` | 查看触控、横屏和安卓打包代码 | 见[安卓构建说明](android/README.md) |
-| `MoYuan-6.3-Source.zip` | 查看、修改或自己编译游戏 | 要直接玩，下载 Windows 免安装包或安卓 APK。要编译，见[构建与测试](#构建与测试) |
-| `MoYuan-6.3-Server.zip` | 自建独立服务器 | 只有负责开服务器的人需要它。使用默认在线联机时，全员只开游戏 |
+| [`MoYuan-6.3-Portable.zip`](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-6.3-Portable.zip) | Windows 10 / 11 免安装游戏，单人和联机都用它 | 右键选择「全部解压」，打开解压出的文件夹，双击 `MoYuanPreview.exe` |
+| [`MoYuan-Android-6.3-build7.apk`](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-Android-6.3-build7.apk) | 安卓手机或平板，ARM64 / ARMv7 | 将 APK 传到手机，在文件管理器里点开安装。横屏进入游戏，长按卡牌看详情。安装前请核对版本号和来源 |
+| [`MoYuan-Android-6.3-Source.zip`](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-Android-6.3-Source.zip) | 查看触控、横屏和安卓打包代码 | 见[安卓构建说明](android/README.md) |
+| [`MoYuan-6.3-Source.zip`](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-6.3-Source.zip) | 查看、修改或自己编译游戏 | 要直接玩，下载 Windows 免安装包或安卓 APK。要编译，见[构建与测试](#构建与测试) |
+| [`MoYuan-6.3-Server.zip`](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/MoYuan-6.3-Server.zip) | 自建独立服务器 | 只有负责开服务器的人需要它。使用默认在线联机时，全员只开游戏 |
+
+可用 [SHA256SUMS.txt](https://github.com/Yu3e1/deckbuilder_coop_2026/releases/download/v6.3.0/SHA256SUMS.txt) 核对下载文件是否完整。
 
 **先检查目录。** 游戏程序旁应有 `Resources` 文件夹和 `glew32.dll`、`msvcp140.dll`、`vcruntime140.dll`、`zlib1.dll`。这些文件要放在一起。给朋友发完整压缩包，换版本时解压到新文件夹。打开后，窗口标题是 `Deckbuilder Coop`，主菜单里能看到「开始冒险」「单人练习战」「在线联机」等入口。免安装版无需编译环境。
 
@@ -344,8 +344,6 @@
 
 ### 存档与结算
 
-> 以下新开确认和备份恢复步骤适用于 6.3 试玩版。使用 6.2.0 时，另开冒险进入地图会覆盖原进度。请先手动保留存档副本。
-
 **先看地图右下角的存档状态。** 看到「已保存并备份」就可以点「存档退出」。新版本会先在同一文件夹写临时文件，关闭后读回核对，再替换正式文件。主档和备份保存同一进度，备份用于故障恢复，不能用来切换多局冒险。
 
 | 遇到的情况 | 怎么做 |
@@ -456,7 +454,7 @@
 
 ### 公开房间和最近加入
 
-**6.3 新功能。** 如果你用的是 GitHub 发布的 6.2.0，请按上一节输入四位房号。
+默认公网服务器已升级至 6.3，支持公开房间。普通好友房只凭房号加入，不在列表中显示。若所有玩家突然断网，房间可能在约 30 秒的重连期内短暂保留。
 
 「在线联机」标题下方会显示当前服务器、协议和最近一次检查的结果。检查时仍可输入房号、建房或加入。房间列表打开时会重新查询，点「刷新列表」可再次检查。
 
@@ -504,7 +502,7 @@
 - 在线联机发生短时中断时，客户端会在约 30 秒内尝试重连。尚未发出的选牌会取消，已发出的操作等待确认，避免重复扣费或重复使用墨丸。主动退出、关闭游戏或超时后不保证恢复。
 - 需要保存多人进度时，可以在可信局域网按[独立服务器说明](docs/playing.md#联机步骤)启用指定存档房。存档点在冒险地图，房主直连和普通在线房间不会自动开启这项功能。
 
-[发给朋友的联机指南](docs/network-62.txt) · [操作、快捷键与故障排查](docs/playing.md)
+[发给朋友的联机指南](docs/network-63.txt) · [操作、快捷键与故障排查](docs/playing.md)
 
 ### 联机遇到问题怎么办
 
@@ -819,7 +817,7 @@ cd deckbuilder_coop_2026
 将 [Cocos2d-x 4.0 完整包](https://digitalocean.cocos2d-x.org/Cocos2D-X/cocos2d-x-4.0.zip) 解压到项目根目录，确认 `cocos2d/` 下有 `cocos/`、`cmake/` 和 `external/`。使用 Visual Studio 2022 时，把生成器改为 `Visual Studio 17 2022`。
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 18 2026" -A Win32 '-DCMAKE_POLICY_VERSION_MINIMUM=3.5'
+cmake -S . -B build -G "Visual Studio 18 2026" -A Win32 '-DCMAKE_POLICY_VERSION_MINIMUM=3.5' -DMOYUAN_PORTABLE=ON
 cmake --build build --config Release
 .\build\bin\DeckbuilderCoop\Release\DeckbuilderCoop.exe
 ```
@@ -836,16 +834,16 @@ cmake --build build-tests --config Release
 ctest --test-dir build-tests -C Release -V
 ```
 
-**当前仓库的 6.2.0 源码**　CTest 启动一个 `core_tests` 程序，全部通过时可见 `588 / 588 tests passed`。网络测试使用内存通道和本机回环连接，双机验收步骤见[测试说明](tests/README.md)。
+CTest 启动一个 `core_tests` 程序，程序里有 **610 个用例**。全部通过时可见 `610 / 610 tests passed`。网络测试使用内存通道和本机回环连接，双机验收步骤见[测试说明](tests/README.md)。
 
-**6.3 试玩版**　Debug 和 Release 各通过 610 个用例，比 6.2.0 增加了 8 个冒险测试和 14 个网络测试。这 610 个用例包括战斗核心 261 个、冒险 124 个、网络 174 个和界面逻辑 51 个。重点检查同名牌的援助归属、存档故障恢复、洗牌边界、首领破招、非法指令和断线后的重复消息。界面逻辑测试覆盖选择与输入判断，真实鼠标、剪贴板和两台电脑之间的网络仍需单独验证。
+这 610 个用例包括战斗核心 261 个、冒险 124 个、网络 174 个和界面逻辑 51 个。重点检查同名牌的援助归属、存档故障恢复、洗牌边界、首领破招、非法指令和断线后的重复消息。界面逻辑测试覆盖选择与输入判断，真实鼠标、剪贴板和两台电脑之间的网络仍需单独验证。
 
 ## 团队分工
 
-| 成员 | 主要负责 |
-| --- | --- |
-| [xuzichen562-debug](https://github.com/xuzichen562-debug) | 战斗流程、冒险地图与存档、联机和独立服务器、构建与测试 |
-| [Yu3e1](https://github.com/Yu3e1) | 卡牌和角色、敌人与遗物、成字机制、场景界面与美术资源 |
+| 成员 | 实际贡献 | 主要负责 |
+| --- | ---: | --- |
+| [xuzichen562-debug](https://github.com/xuzichen562-debug) | **65%** | 战斗流程、冒险地图与存档、联机和独立服务器、构建与测试 |
+| [Yu3e1](https://github.com/Yu3e1) | **35%** | 卡牌和角色、敌人与遗物、成字机制、场景界面与美术资源 |
 
 [分工与模块路径](docs/contributions.md) · [设计文档](docs/design.md) · [战斗与联机流程](docs/diagrams/README.md)
 

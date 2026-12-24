@@ -131,7 +131,7 @@ std::vector<std::string> OrderedLocalAddresses(
 }
 
 std::string NetworkVersion() {
-  return "6.2  ·  协议 " + std::to_string(kProtocolVersion);
+  return "6.3  ·  协议 " + std::to_string(kProtocolVersion);
 }
 
 std::string ProtocolMismatch(int client_protocol) {

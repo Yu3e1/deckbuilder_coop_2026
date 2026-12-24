@@ -14,6 +14,7 @@
 #include "net/message.h"
 #include "scenes/main_menu_scene.h"
 #include "scenes/run_top_bar.h"
+#include "scenes/save_store.h"
 #include "ui/map_icons.h"
 #include "ui/theme.h"
 #include "ui/ui_helpers.h"
@@ -228,6 +229,8 @@ bool AdventureMapScene::InitWithRun(const AdventureRunPtr& run) {
   run_ = run;
   if (const OnlineContext* coop = CoopContextFor(run)) {
     coop_ = *coop;
+  } else {
+    SaveMap();
   }
 
   addChild(MakeBackdrop());
@@ -309,6 +312,12 @@ void AdventureMapScene::update(float /*delta*/) {
   if (pending_exit_ != PendingExit::kNone) {
     const PendingExit what = pending_exit_;
     pending_exit_ = PendingExit::kNone;
+    pending_node_id_.clear();
+    if (what == PendingExit::kSaveAndQuit && !is_coop() && !SaveMap()) {
+      abandon_armed_ = false;
+      Refresh();
+      return;
+    }
     if (what == PendingExit::kAbandon && !abandon_armed_) {
       abandon_armed_ = true;
       Refresh();
@@ -339,6 +348,7 @@ void AdventureMapScene::update(float /*delta*/) {
     return;
   }
   if (run_->phase() == RunPhase::kChoosingNode) {
+    SaveMap();
     // 进去就结束的节点（只给一个遗物的宝箱）：留在地图上，重画并显示
     // 发生了什么，再把长卷滚到下一层。
     Refresh();
@@ -887,6 +897,19 @@ float AdventureMapScene::DrawParty(cocos2d::Node* panel, float top,
   return top - 4.0f;
 }
 
+bool AdventureMapScene::SaveMap() {
+  const auto status = save_store::SaveRun(*run_);
+  save_failed_ = status == save_store::SaveResult::kFailed;
+  if (save_failed_) {
+    save_notice_ = "保存失败，请检查空间和权限后重试";
+  } else if (status == save_store::SaveResult::kSaved) {
+    save_notice_ = "进度已保存，备份未更新";
+  } else {
+    save_notice_ = "已保存并备份";
+  }
+  return !save_failed_;
+}
+
 void AdventureMapScene::DrawSidebar() {
   const GameContent& content = GameContent::Instance();
   const cocos2d::Size size(kSideWidth, kViewHeight);
@@ -1041,10 +1064,16 @@ void AdventureMapScene::DrawSidebar() {
     return;
   }
 
-  // 进度在每次回到地图时已经存好了，「存档退出」只是回主菜单。
+  auto* saved = MakeLabel(save_notice_, 15.0f,
+                          save_failed_ ? cocos2d::Color3B(248, 152, 113) : kGoldText);
+  FitLabelWidth(saved, inner);
+  saved->setPosition(16.0f, 122.0f);
+  panel->addChild(saved);
+
+  // 只有确认进度已经写入后，才切回主菜单。
   const cocos2d::Size button((inner - 12.0f) / 2, 46.0f);
   auto* save_quit =
-      MakeButton("存档退出", button, cocos2d::Color3B(52, 82, 120),
+      MakeButton(save_failed_ ? "重试并退出" : "存档退出", button, cocos2d::Color3B(52, 82, 120),
                  [this] { pending_exit_ = PendingExit::kSaveAndQuit; });
   save_quit->setPosition(cocos2d::Vec2(16.0f, 14.0f));
   panel->addChild(save_quit);

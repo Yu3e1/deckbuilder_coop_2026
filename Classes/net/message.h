@@ -76,6 +76,7 @@ enum class MessageType : std::uint8_t {
   // 客机 → 主机：我做了一件只影响自己的事（选奖励、休整、奇遇、买东西）。
   kAdventureOp,
   kLink,  // 续传通道的序号、累计确认及消息正文
+  kRoomList,  // 仅响应主动查询，普通协议 16 握手不会收到这一类型
 };
 
 // 上表里的「主机」指运行战斗规则的一方：房主的游戏，或者独立服务器。
@@ -107,9 +108,21 @@ struct LobbyState {
 
 // 一条消息。用一个结构体表示全部类型：type 决定哪些字段有意义，
 // 其余字段保持默认值，编码时不会写入。
+// 服务器只公布主动公开且仍可加入的房间，不发送角色、地址或重连凭据。
+struct RoomListing {
+  std::string code;
+  int players = 0;
+  std::string encounter;
+};
+
+constexpr char kBrowseRooms[] = "rooms-v1";
+constexpr char kCreatePublicRoom[] = "open-v1";
+constexpr std::size_t kMaxListings = 64;
+
 struct Message {
   MessageType type = MessageType::kHello;
 
+  std::vector<RoomListing> listings;
   int serial = 0;
   int ack = 0;
   int protocol_version = kProtocolVersion;  // kHello

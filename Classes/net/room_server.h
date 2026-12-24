@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -67,13 +68,15 @@ class RoomServer {
   const Room* FindRoom(const std::string& room_code) const;
 
   // 同时最多开这么多个房间，再多就让新来的人等一等。
-  static constexpr std::size_t kMaxRooms = 64;
+  static constexpr std::size_t kMaxRooms = kMaxListings;
   // 握手完成前最多同时等这么多条连接。
   static constexpr std::size_t kMaxPendingConnections = 16;
 
  private:
   // 安排一条通过了握手的连接：进已有的房间，或者新开一间。
   void Place(Greeter::Arrival arrival);
+  Message ListRooms() const;
+  std::set<std::string> public_rooms_;
   // 挑一个没人用的房间号。
   std::string NewRoomCode();
   void Log(const std::string& line) const;

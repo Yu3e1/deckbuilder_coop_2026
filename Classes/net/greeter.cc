@@ -59,7 +59,22 @@ std::vector<Greeter::Arrival> Greeter::Poll(Clock::time_point now) {
       channel->Close();
       continue;
     }
-    if (hello.text == "resume") {
+    const bool browse = hello.text == kBrowseRooms;
+    const bool publish = hello.text == kCreatePublicRoom;
+    if (browse || publish) {
+      // 列表请求不占座位，不分配房号。公开房只能由服务器随机分配。
+      if (!directory_ || !hello.room_code.empty() || hello.join_only) {
+        channel->Send(Message::Refused("请使用在线联机的独立服务器"));
+        channel->Close();
+        continue;
+      }
+      if (browse) {
+        channel->Send(directory_());
+        channel->Close();
+        continue;
+      }
+    }
+    if (hello.text == "resume" || publish) {
       auto link = std::make_shared<ResumeChannel::Link>();
       std::random_device rng;
       do {
@@ -85,6 +100,7 @@ std::vector<Greeter::Arrival> Greeter::Poll(Clock::time_point now) {
     arrival.channel = std::move(channel);
     arrival.room_code = hello.room_code;
     arrival.join_only = hello.join_only;
+    arrival.public_room = publish;
     arrivals.push_back(std::move(arrival));
   }
   pending_.swap(still_waiting);

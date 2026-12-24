@@ -18,9 +18,10 @@ std::unique_ptr<TcpChannel> TcpChannel::Connect(const std::string& host,
 }
 
 std::unique_ptr<MessageChannel> TcpChannel::ConnectWithRetry(
-    const std::string& host, std::uint16_t port) {
+    const std::string& host, std::uint16_t port, bool public_room) {
   return std::unique_ptr<MessageChannel>(new ResumeChannel(
-      Connect(host, port), [host, port]() { return Connect(host, port, 1200); }));
+      Connect(host, port), [host, port]() { return Connect(host, port, 1200); },
+      public_room));
 }
 
 void TcpChannel::Send(const Message& message) {

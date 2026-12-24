@@ -59,6 +59,19 @@ bool OnlineMenuScene::init() {
   return InitMenu(false);
 }
 
+OnlineMenuScene* OnlineMenuScene::ReturnToServer(const std::string& address) {
+  auto* scene = new (std::nothrow) OnlineMenuScene();
+  if (scene) {
+    scene->address_ = address;
+    if (scene->InitMenu(true)) {
+      scene->autorelease();
+      return scene;
+    }
+    delete scene;
+  }
+  return nullptr;
+}
+
 bool OnlineMenuScene::InitMenu(bool internet) {
   if (!cocos2d::Scene::init()) {
     return false;
@@ -68,7 +81,7 @@ bool OnlineMenuScene::InitMenu(bool internet) {
   internet_ = internet;
   typing_room_code_ = internet;
   bool invalid_config = false;
-  if (internet) {
+  if (internet && address_.empty()) {
     auto* files = cocos2d::FileUtils::getInstance();
     address_ = BuiltInServerAddress();
     if (files->isFileExist(kServerAddressFileName)) {
@@ -76,7 +89,7 @@ bool OnlineMenuScene::InitMenu(bool internet) {
       invalid_config = address_.empty();
     }
     replace_address_ = true;
-  } else {
+  } else if (!internet) {
     local_addresses_ = LocalIpv4Addresses();
   }
 
@@ -99,7 +112,7 @@ bool OnlineMenuScene::InitMenu(bool internet) {
   back_ = back;
   auto* retry = MakeButton("重试", cocos2d::Size(174, 58),
                            cocos2d::Color3B(62, 106, 86), [this] {
-    if (!Busy() && retry_->isVisible()) Connect(join_only_, requested_code_);
+    if (!Busy() && retry_->isVisible()) Connect(join_only_, requested_code_, public_request_);
   });
   retry->setPosition(cocos2d::Vec2(1046, 62));
   retry->setVisible(false);
@@ -112,6 +125,7 @@ bool OnlineMenuScene::InitMenu(bool internet) {
   keyboard->onKeyPressed = [this](cocos2d::EventKeyboard::KeyCode code,
                                   cocos2d::Event* /*event*/) {
     using KeyCode = cocos2d::EventKeyboard::KeyCode;
+    if (directory_ && directory_->isVisible() && code != KeyCode::KEY_ESCAPE) return;
     if (code == KeyCode::KEY_LEFT_CTRL || code == KeyCode::KEY_RIGHT_CTRL) {
       control_down_ = true;
     } else if (code == KeyCode::KEY_ESCAPE) {
@@ -363,6 +377,10 @@ void OnlineMenuScene::ShowWaiting(bool waiting) {
 
 void OnlineMenuScene::Back() {
   if (opening_) return;
+  if (directory_ && directory_->isVisible()) {
+    ShowDirectory(false);
+    return;
+  }
   if (Busy()) {
     connecting_.Cancel();
     pending_.reset();
@@ -385,6 +403,8 @@ void OnlineMenuScene::ShowQuickMenu(bool quick) {
     return;
   }
   if (quick_) quick_->setVisible(quick);
+  if (quick) CheckServer();
+  else browser_.Cancel();
   options_->setVisible(!quick);
   typing_room_code_ = quick;
   if (!quick && internet_) replace_address_ = true;
@@ -520,6 +540,9 @@ void OnlineMenuScene::ConnectionFailed(const RoomProblem& problem) {
   replace_code_ = join_only_;
   ShowError(problem.text);
   retry_->setVisible(problem.retry);
+  // 失败后更新入口的服务器状态，保留原房号和重试按钮。
+  if (internet_ && QuickMenu() &&
+      browser_.status() != RoomBrowser::Status::kChecking) CheckServer();
 }
 
 void OnlineMenuScene::HostRoom() {
@@ -569,7 +592,8 @@ void OnlineMenuScene::JoinRoom() {
   Connect(!room_code_.empty(), room_code_);
 }
 
-void OnlineMenuScene::Connect(bool join_only, const std::string& code) {
+void OnlineMenuScene::Connect(bool join_only, const std::string& code,
+                              bool public_room) {
   if (Busy()) return;
   if (!paste_error_.empty() && (join_only || !internet_ || !code.empty())) {
     ShowError(paste_error_);
@@ -580,6 +604,7 @@ void OnlineMenuScene::Connect(bool join_only, const std::string& code) {
     ShowError("地址有误。请输入四段 0 到 255 的数字，例如 192.168.1.23，不用填端口。");
     return;
   }
+  public_request_ = public_room;
   deadline_ = Clock::now() + kDialTimeout;
   requested_code_ = code;
   join_only_ = join_only;
@@ -589,8 +614,8 @@ void OnlineMenuScene::Connect(bool join_only, const std::string& code) {
                                     : (internet_ ? "正在创建房间" : "正在连接房主"));
   const std::string address = address_;
   try {
-    auto work = connecting_.Start([address] {
-      return TcpChannel::ConnectWithRetry(address, kDefaultPort);
+    auto work = connecting_.Start([address, public_room] {
+      return TcpChannel::ConnectWithRetry(address, kDefaultPort, public_room);
     });
     using Pool = cocos2d::AsyncTaskPool;
     Pool::getInstance()->enqueue(Pool::TaskType::TASK_NETWORK, std::move(work));
@@ -600,7 +625,15 @@ void OnlineMenuScene::Connect(bool join_only, const std::string& code) {
 }
 
 void OnlineMenuScene::update(float /*delta*/) {
-  if (opening_ || !Busy()) return;
+  if (opening_) return;
+  if (internet_ && browser_.Poll(Clock::now())) {
+    UpdateServerLabel();
+    redraw_directory_ = true;
+  }
+  if (redraw_directory_ && directory_ && directory_->isVisible()) {
+    DrawDirectory();
+  }
+  if (!Busy()) return;
   const auto left = deadline_ - Clock::now();
   const int seconds = left <= Clock::duration::zero() ? 0 :
       static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -619,11 +652,19 @@ void OnlineMenuScene::update(float /*delta*/) {
       return;
     }
     try {
-      pending_ = OnlineSession::CreateGuest(connecting_.Take(), requested_code_,
+      auto wire = connecting_.Take();
+      if (!wire || !wire->is_open()) {
+        ConnectionFailed({"连接中断，请检查网络后重试。", true});
+        return;
+      }
+      pending_ = OnlineSession::CreateGuest(std::move(wire), requested_code_,
                                             join_only_);
     } catch (const NetworkError& error) {
       ConnectionFailed(RoomProblem::Dial(error.kind(), internet_,
                                          address_ == BuiltInServerAddress()));
+      return;
+    } catch (const std::exception&) {
+      ConnectionFailed({"连接未完成，请重试。", true});
       return;
     }
     deadline_ = Clock::now() + kAnswerTimeout;
@@ -634,7 +675,16 @@ void OnlineMenuScene::update(float /*delta*/) {
   if (!pending_) return;
   pending_->Update();
   if (!pending_->refusal().empty()) {
-    ConnectionFailed(RoomProblem::Refused(pending_->refusal()));
+    const std::string reason = pending_->refusal();
+    if (internet_ && join_only_ && reason.find("没有这个房间") != std::string::npos) {
+      History().Forget(address_, requested_code_);
+      UpdateServerLabel();
+    }
+    if (public_request_ && reason.find("重连已过期") != std::string::npos) {
+      ConnectionFailed({"服务器暂不支持公开房，请用「创建房间」邀请朋友。", false});
+    } else {
+      ConnectionFailed(RoomProblem::Refused(reason));
+    }
   } else if (pending_->state() == SessionState::kLobby) {
     if ((internet_ || !requested_code_.empty()) && !pending_->is_dedicated()) {
       ConnectionFailed({"这是直连房主。请切到局域网联机，清空房间号再加入。", false});
@@ -643,8 +693,15 @@ void OnlineMenuScene::update(float /*delta*/) {
     } else {
       OnlineContext context;
       context.internet = internet_;
+      context.public_room = public_request_;
+      if (join_only_) {
+        for (const auto& row : browser_.rows()) {
+          if (row.code == pending_->room_code()) context.public_room = true;
+        }
+      }
       context.remote_address = address_;
       opening_ = true;
+      if (internet_) History().Remember(address_, pending_->room_code());
       context.session = std::move(pending_);
       cocos2d::Director::getInstance()->replaceScene(LobbyScene::Create(context));
       return;

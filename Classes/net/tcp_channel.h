@@ -25,7 +25,7 @@ class TcpChannel : public MessageChannel {
                                              int timeout_ms = 3000);
 
   static std::unique_ptr<MessageChannel> ConnectWithRetry(
-      const std::string& host, std::uint16_t port);
+      const std::string& host, std::uint16_t port, bool public_room = false);
 
   void Send(const Message& message) override;
   std::vector<Message> Receive() override;

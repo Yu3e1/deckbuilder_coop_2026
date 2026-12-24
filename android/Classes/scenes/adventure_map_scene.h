@@ -50,6 +50,9 @@ class AdventureMapScene : public cocos2d::Scene {
   void DrawRoutes();
   void DrawNodes();
   void DrawSidebar();
+  bool SaveMap();
+  std::string save_notice_;
+  bool save_failed_ = false;
   // 联机冒险时右边一栏里的队伍，从 top 往下画，返回画完后的 top。
   float DrawParty(cocos2d::Node* panel, float top, float inner);
   // 联机冒险时每帧做的事：投票、看队伍状态有没有变、看是不是该换界面了。

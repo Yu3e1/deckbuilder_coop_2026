@@ -750,7 +750,7 @@ ctest --test-dir build-tests -C Debug --output-on-failure
 
 GitHub 上每次推送和发起 PR 都会自动在 Windows（MSVC）和 Linux（GCC）上各跑一遍这些测试。
 
-本版 [588 个用例](../tests/README.md)中，战斗核心 261 个、冒险 116 个、网络 160 个、界面 51 个。CTest 启动一个 `core_tests` 程序，使用 `-V` 可以查看逐项结果。出牌、回合与目标选择的九项专项测试见 [battle_commands_test.cc](../tests/core/battle_commands_test.cc)。
+本版 [610 个用例](../tests/README.md)中，战斗核心 261 个、冒险 124 个、网络 174 个、界面 51 个。CTest 启动一个 `core_tests` 程序，使用 `-V` 可以查看逐项结果。出牌、回合与目标选择的九项专项测试见 [battle_commands_test.cc](../tests/core/battle_commands_test.cc)。
 
 | 类别 | 例子 |
 | ---- | ---- |

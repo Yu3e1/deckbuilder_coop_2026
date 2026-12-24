@@ -31,6 +31,7 @@ class Greeter {
     std::string room_code;
     // 只进已经开着的房间，不新开（见 Message::join_only）。
     bool join_only = false;
+    bool public_room = false;
   };
   using Logger = std::function<void(const std::string& line)>;
 
@@ -39,6 +40,10 @@ class Greeter {
   Greeter(const Greeter&) = delete;
   Greeter& operator=(const Greeter&) = delete;
 
+  // 只有独立服务器注册目录，局域网房主仍只接受直连。
+  void SetDirectory(std::function<Message()> directory) {
+    directory_ = std::move(directory);
+  }
   void set_logger(Logger logger) { logger_ = std::move(logger); }
 
   // 接受新连接，返回这一轮通过握手的连接（按到达顺序）。
@@ -54,6 +59,7 @@ class Greeter {
   std::unique_ptr<ChannelListener> listener_;
   std::size_t max_pending_;
   Logger logger_;
+  std::function<Message()> directory_;
   std::map<std::string, std::weak_ptr<ResumeChannel::Link>> tickets_;
   // 已连接、还没发 kHello 的连接，按到达顺序排列。
   struct Pending {

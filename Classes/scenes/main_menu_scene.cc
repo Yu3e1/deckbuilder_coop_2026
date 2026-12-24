@@ -52,15 +52,24 @@ bool MainMenuScene::init() {
                     cocos2d::Color4F(0.93f, 0.9f, 0.8f, 0.35f));
   addChild(rule);
 
-  auto* subtitle = MakeLabel("多人合作 · 卡组构筑冒险", 22.0f,
+  auto* subtitle = MakeLabel("多人合作 · 卡组构筑冒险 · 6.3", 22.0f,
                              cocos2d::Color3B(172, 164, 150));
   subtitle->setAnchorPoint(cocos2d::Vec2::ANCHOR_MIDDLE);
   subtitle->setPosition(kScreenWidth / 2, 428.0f);
   addChild(subtitle);
 
+  const std::string warning = save_store::TakeNotice();
+  if (!warning.empty()) {
+    auto* status = MakeLabel(warning, 18.0f, cocos2d::Color3B(248, 166, 120));
+    status->setAnchorPoint(cocos2d::Vec2::ANCHOR_MIDDLE);
+    status->setPosition(kScreenWidth / 2, 665.0f);
+    addChild(status);
+  }
+
   // 从上到下：（继续冒险、）开始冒险、练习战、在线联机、局域网联机、退出。
   // 存着一局冒险时才有「继续冒险」，这时六个按钮排得紧一点。
-  const AdventureRunPtr saved_run = save_store::LoadRun();
+  bool from_backup = false;
+  const AdventureRunPtr saved_run = save_store::LoadRun(&from_backup);
   const bool has_save = saved_run != nullptr;
   const cocos2d::Size button_size(280.0f, has_save ? 48.0f : 54.0f);
   const float button_x = (kScreenWidth - button_size.width) / 2;
@@ -84,7 +93,19 @@ bool MainMenuScene::init() {
             " · " + DifficultyName(saved_run->difficulty()),
         16.0f, cocos2d::Color3B(232, 196, 110));
     saved_note->setPosition(button_x + button_size.width + 18.0f, 371.0f);
+    FitLabelWidth(saved_note, 438.0f);
     addChild(saved_note);
+    if (from_backup) {
+      auto* restored = MakeLabel("主档异常，继续冒险将恢复备份", 16.0f,
+                                 cocos2d::Color3B(232, 196, 110));
+      restored->setPosition(button_x + button_size.width + 18.0f, 344.0f);
+      addChild(restored);
+    }
+  } else if (save_store::HasRunFile()) {
+    auto* notice = MakeLabel("进度无法读取，请先保留原文件", 16.0f,
+                             cocos2d::Color3B(232, 196, 110));
+    notice->setPosition(button_x + button_size.width + 18.0f, 378.0f);
+    addChild(notice);
   }
   place(MakeButton("开始冒险", button_size, cocos2d::Color3B(150, 60, 44), [] {
     cocos2d::Director::getInstance()->replaceScene(

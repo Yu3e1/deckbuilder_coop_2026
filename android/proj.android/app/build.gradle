@@ -8,8 +8,8 @@ android {
         applicationId "com.moyuan.deckbuilder.lantern"
         minSdkVersion PROP_MIN_SDK_VERSION
         targetSdkVersion PROP_TARGET_SDK_VERSION
-        versionCode 5
-        versionName "6.2"
+        versionCode 7
+        versionName "6.3"
 
         externalNativeBuild {
             cmake {
